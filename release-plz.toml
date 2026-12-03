@@ -1,0 +1,42 @@
+# How this repository releases:
+#
+#   release   Publishes every crate whose version is not on crates.io yet, in
+#             dependency order, and tags each crate `<crate>-v<version>`.
+#             `release_always = true` also makes the first run publish 0.1.0.
+#   release-pr
+#             Opens or updates the "chore: release" pull request. It bumps the
+#             version of each crate that changed since its last crates.io
+#             release, updates the version requirement of the dependent, and
+#             adds the CHANGELOG entries.
+#
+# Merge the release pull request to move to the next version. Ordinary merges
+# change no versions, so they publish nothing.
+
+[workspace]
+release_always = true
+changelog_update = true
+# One tag per crate: ewe_specs-v0.1.0 and ewe_specs_macros-v0.1.0.
+git_tag_enable = true
+git_tag_name = "{{ package }}-v{{ version }}"
+# Only the public crate gets a GitHub release. The macros are an implementation
+# detail of ewe_specs.
+git_release_enable = false
+# The crates are 0.1.x, where every bump is breaking under semver, so
+# cargo-semver-checks would only slow the release pull request.
+semver_check = false
+# Third-party dependency updates go through normal pull requests and CI.
+dependencies_update = false
+pr_name = "chore: release"
+pr_labels = ["release"]
+pr_branch_prefix = "release-plz-"
+# Covers the wait for crates.io to show the macros crate to the facade publish.
+publish_timeout = "10m"
+
+[[package]]
+name = "ewe_specs"
+version_group = "ewe_specs"
+git_release_enable = true
+
+[[package]]
+name = "ewe_specs_macros"
+version_group = "ewe_specs"

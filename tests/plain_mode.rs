@@ -1,0 +1,122 @@
+//! Plain-mode tests: one spec, two drivers, one fresh case for each scenario.
+
+use ewe_specs::{specification, when};
+
+trait Counter {
+    fn value(&self) -> i32;
+    fn increment(&mut self);
+    fn record(&mut self, event: &'static str);
+    fn events(&self) -> Vec<&'static str>;
+}
+
+struct MemoryCounter {
+    value: i32,
+    events: Vec<&'static str>,
+}
+
+impl MemoryCounter {
+    fn new() -> Self {
+        Self {
+            value: 0,
+            events: vec!["new"],
+        }
+    }
+}
+
+impl Counter for MemoryCounter {
+    fn value(&self) -> i32 {
+        self.value
+    }
+
+    fn increment(&mut self) {
+        self.value += 1;
+    }
+
+    fn record(&mut self, event: &'static str) {
+        self.events.push(event);
+    }
+
+    fn events(&self) -> Vec<&'static str> {
+        self.events.clone()
+    }
+}
+
+struct OtherCounter {
+    value: i32,
+    events: Vec<&'static str>,
+}
+
+impl OtherCounter {
+    fn new() -> Self {
+        Self {
+            value: 0,
+            events: vec!["new"],
+        }
+    }
+}
+
+impl Counter for OtherCounter {
+    fn value(&self) -> i32 {
+        self.value
+    }
+
+    fn increment(&mut self) {
+        self.value += 1;
+    }
+
+    fn record(&mut self, event: &'static str) {
+        self.events.push(event);
+    }
+
+    fn events(&self) -> Vec<&'static str> {
+        self.events.clone()
+    }
+}
+
+struct CounterSpec<D> {
+    driver: D,
+}
+
+#[specification(tests = counter_spec_tests)]
+impl<D> CounterSpec<D>
+where
+    D: Counter,
+{
+    pub fn new(driver: D) -> Self {
+        Self { driver }
+    }
+
+    #[when]
+    pub fn starts_at_zero(&mut self) {
+        assert_eq!(self.driver.events(), vec!["new"]);
+        self.driver.record("starts_at_zero");
+        assert_eq!(self.driver.value(), 0);
+    }
+
+    #[when]
+    pub fn increments_by_one(&mut self) {
+        self.driver.record("increments_by_one");
+        self.driver.increment();
+        assert_eq!(self.driver.value(), 1);
+    }
+
+    #[when]
+    #[cfg(any())]
+    pub fn a_scenario_that_never_compiles(&mut self) {
+        panic!("this scenario is disabled");
+    }
+}
+
+counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());
+counter_spec_tests!(other, OtherCounter, OtherCounter::new());
+
+#[test]
+fn run_calls_every_scenario_in_declaration_order() {
+    let mut spec = CounterSpec::new(MemoryCounter::new());
+    spec.run();
+
+    assert_eq!(
+        spec.driver.events(),
+        vec!["new", "starts_at_zero", "increments_by_one"]
+    );
+}

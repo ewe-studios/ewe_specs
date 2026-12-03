@@ -1,0 +1,212 @@
+# ewe_specs
+
+[![CI](https://github.com/ewe-studios/ewe_specs/actions/workflows/check.yaml/badge.svg?branch=master)](https://github.com/ewe-studios/ewe_specs/actions/workflows/check.yaml)
+[![crates.io](https://img.shields.io/crates/v/ewe_specs.svg)](https://crates.io/crates/ewe_specs)
+[![docs.rs](https://docs.rs/ewe_specs/badge.svg)](https://docs.rs/ewe_specs)
+[![license](https://img.shields.io/crates/l/ewe_specs.svg)](LICENSE)
+
+A small specification-by-example test framework for Rust.
+
+Write each scenario as a method on a specification struct. The `#[specification]`
+attribute gives the struct a `run` method and defines a macro. That macro turns
+each scenario into one Rust test. `cargo test` runs one case for every scenario,
+for every driver or fixture.
+
+## Install
+
+```sh
+cargo add --dev ewe_specs
+```
+
+The crate needs Rust 1.85 or newer.
+
+## Plain driver
+
+A plain specification owns its driver. The generated test builds a fresh driver
+for each case.
+
+```rust
+use ewe_specs::{specification, when};
+
+pub trait Counter {
+    fn value(&self) -> u32;
+    fn increment(&mut self);
+}
+
+pub struct MemoryCounter {
+    value: u32,
+}
+
+impl MemoryCounter {
+    pub fn new() -> Self {
+        Self { value: 0 }
+    }
+}
+
+impl Counter for MemoryCounter {
+    fn value(&self) -> u32 {
+        self.value
+    }
+
+    fn increment(&mut self) {
+        self.value += 1;
+    }
+}
+
+pub struct CounterSpec<D> {
+    driver: D,
+}
+
+#[specification(tests = counter_spec_tests)]
+impl<D> CounterSpec<D>
+where
+    D: Counter,
+{
+    pub fn new(driver: D) -> Self {
+        Self { driver }
+    }
+
+    #[when]
+    pub fn starts_at_zero(&mut self) {
+        assert_eq!(self.driver.value(), 0);
+    }
+
+    #[when]
+    pub fn increments_by_one(&mut self) {
+        self.driver.increment();
+        assert_eq!(self.driver.value(), 1);
+    }
+}
+
+counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());
+```
+
+Use the same specification with another driver:
+
+```rust
+counter_spec_tests!(http, HttpCounter, HttpCounter::new("http://localhost:8080"));
+```
+
+`cargo test` then runs four cases: two scenarios for each driver.
+
+## Fixture
+
+A fixture owns the driver and adds setup and shutdown. The generated test calls
+`setup` before the scenario and `shutdown` after it. `shutdown` also runs when
+the scenario panics.
+
+```rust
+use ewe_specs::{Fixture, specification, when};
+
+pub struct HttpFixture {
+    driver: HttpCounter,
+}
+
+impl Fixture for HttpFixture {
+    type Driver = HttpCounter;
+
+    fn setup() -> Self {
+        Self {
+            driver: HttpCounter::new("http://localhost:8080"),
+        }
+    }
+
+    fn driver(&mut self) -> &mut Self::Driver {
+        &mut self.driver
+    }
+
+    fn shutdown(self) {
+        self.driver.close();
+    }
+}
+
+pub struct CounterSpec<'a, F: Fixture> {
+    fixture: &'a mut F,
+}
+
+#[specification(tests = fixture_counter_tests, fixture)]
+impl<'a, F> CounterSpec<'a, F>
+where
+    F: Fixture,
+    F::Driver: Counter,
+{
+    pub fn new(fixture: &'a mut F) -> Self {
+        Self { fixture }
+    }
+
+    fn driver(&mut self) -> &mut F::Driver {
+        self.fixture.driver()
+    }
+
+    #[when]
+    pub fn starts_at_zero(&mut self) {
+        assert_eq!(self.driver().value(), 0);
+    }
+}
+
+fixture_counter_tests!(http, HttpFixture);
+```
+
+## How it works
+
+For a plain specification, `#[specification(tests = counter_spec_tests)]` adds:
+
+```rust
+impl<D> CounterSpec<D>
+where
+    D: Counter,
+{
+    /// Runs every scenario in the order it is declared.
+    pub fn run(&mut self) {
+        self.starts_at_zero();
+        self.increments_by_one();
+    }
+}
+```
+
+It also defines `counter_spec_tests!`. Each invocation creates a module with one
+`#[test]` for each scenario. The test builds a fresh driver, then calls the
+scenario.
+
+`#[when]` marks a scenario. It has no effect on its own. `#[specification]`
+reads it to find the scenarios.
+
+## Rules and limits
+
+- The specification is an inherent impl for a named type. Trait impls are not
+  supported.
+- A scenario takes `&self` or `&mut self` and nothing else. It cannot be
+  `async`, generic, `unsafe`, or use an ABI. It cannot be named `run`.
+- Plain mode needs exactly one generic type parameter: the driver. It does not
+  accept lifetime parameters. Use fixture mode when the specification borrows
+  its state.
+- Invoke the generated test macro in the same module as the specification and
+  after the impl. The macro is defined where `#[specification]` expands.
+- The driver argument to the test macro must be a type. The constructor
+  argument must be an expression that works at module scope, such as
+  `Driver::new()`.
+- A `#[cfg]` on a scenario follows the scenario into the generated test and
+  `run`. Put a `#[cfg]` that covers the whole specification above
+  `#[specification]`.
+- Fixture `shutdown` does not run under `panic = "abort"`, because the test
+  cannot catch the panic.
+- Rust runs tests in parallel by default. Each case has its own fixture or
+  driver, but a fixture that uses a fixed port or path must avoid collisions.
+
+## Releasing
+
+The repository publishes with
+[release-plz](https://release-plz.dev/). A push to `master` runs the checks
+workflow. When the checks pass, the release workflow publishes every crate whose
+version is not on crates.io yet, then opens the next release pull request.
+
+The repository needs these secrets:
+
+| Secret | Use |
+| --- | --- |
+| `CARGO_REGISTRY_TOKEN` | A crates.io API token with publish rights. Required. |
+| `RELEASE_PLZ_TOKEN` | Optional personal access token. Without it, the release pull request gets no CI run. |
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).

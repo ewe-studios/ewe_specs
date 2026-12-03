@@ -1,0 +1,64 @@
+//! Procedural macros for the `ewe_specs` crate.
+//!
+//! Use these macros through `ewe_specs`, which re-exports them together with the
+//! [`Fixture`] trait.
+//!
+//! [`Fixture`]: https://docs.rs/ewe_specs/latest/ewe_specs/trait.Fixture.html
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use proc_macro::TokenStream;
+
+mod specification;
+
+/// Marks an inherent impl as a specification.
+///
+/// The macro adds a `run` method to the impl and defines a test macro. The
+/// `tests = <name>` option names the test macro. Add `fixture` for fixture
+/// mode.
+///
+/// Plain mode:
+///
+/// ```text
+/// #[specification(tests = ownership_spec_tests)]
+/// impl<D> OwnershipSpec<D>
+/// where
+///     D: OwnerService,
+/// {
+///     // ...
+/// }
+/// ```
+///
+/// Fixture mode:
+///
+/// ```text
+/// #[specification(tests = fixture_ownership_spec_tests, fixture)]
+/// impl<'a, F> OwnershipSpec<'a, F>
+/// where
+///     F: Fixture,
+/// {
+///     // ...
+/// }
+/// ```
+#[proc_macro_attribute]
+pub fn specification(attr: TokenStream, item: TokenStream) -> TokenStream {
+    specification::expand(attr.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Marks a method as a scenario.
+///
+/// The attribute has no effect on its own. `#[specification]` reads it to find
+/// the scenarios of the specification.
+#[proc_macro_attribute]
+pub fn when(attr: TokenStream, item: TokenStream) -> TokenStream {
+    if !attr.is_empty() {
+        return syn::Error::new(proc_macro2::Span::call_site(), "`when` takes no options")
+            .into_compile_error()
+            .into();
+    }
+
+    item
+}

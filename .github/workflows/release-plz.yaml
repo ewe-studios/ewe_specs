@@ -1,0 +1,128 @@
+name: Release
+
+# Publishes the crates to crates.io and opens the next release pull request.
+#
+# The release starts only after the "Checks & Tests" workflow passed on a push
+# to master, so a red master never releases. A manual run bypasses the gate.
+#
+#   release     Publishes every crate whose version is not on crates.io yet,
+#               in dependency order, and creates the tags and the GitHub
+#               release. The first run on master publishes 0.1.0.
+#   release-pr  Runs after the publish, so the next version is computed against
+#               what crates.io now has. It runs even when the publish failed,
+#               unless the gate did.
+#
+# Secrets:
+#   CARGO_REGISTRY_TOKEN  A crates.io API token with publish rights. Required.
+#   RELEASE_PLZ_TOKEN     Optional personal access token for the release pull
+#                         request. Without it the job uses GITHUB_TOKEN, and
+#                         GitHub runs no workflows for events that token
+#                         creates, so the release pull request gets no CI.
+
+on:
+  workflow_run:
+    # Must match the `name:` in check.yaml exactly. Renaming that workflow
+    # stops releases silently.
+    workflows: ["Checks & Tests"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time. Never cancel a run that is publishing.
+concurrency:
+  group: release-plz
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Pinned release-plz version. Bump deliberately.
+  RELEASE_PLZ_VERSION: "0.5.0"
+
+jobs:
+  gate:
+    name: Gate (did the checks pass on master?)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: Resolve the commit to release
+        id: sha
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+        run: echo "sha=${RUN_SHA:-$DISPATCH_SHA}" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Publish to crates.io
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0 # release-plz reads tags and history
+
+      - name: Require the crates.io token
+        env:
+          TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::CARGO_REGISTRY_TOKEN is not set. Add a crates.io API token with publish rights."
+            exit 1
+          fi
+
+      - name: Set the git identity
+        run: |
+          git config user.name "ewe_specs release bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Publish what is not on crates.io yet
+        uses: release-plz/action@v0.5.149
+        with:
+          command: release
+          version: ${{ env.RELEASE_PLZ_VERSION }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  release-pr:
+    name: Open or update the release pull request
+    needs: [gate, release]
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0 # release-plz reads tags and history
+          token: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+
+      - name: Set the git identity
+        run: |
+          git config user.name "ewe_specs release bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Open or update the release pull request
+        uses: release-plz/action@v0.5.149
+        with:
+          command: release-pr
+          version: ${{ env.RELEASE_PLZ_VERSION }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}

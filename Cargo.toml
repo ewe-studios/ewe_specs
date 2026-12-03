@@ -1,0 +1,37 @@
+[workspace]
+members = ["ewe_specs_macros"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+authors = ["EweStudios Consulting Limited"]
+repository = "https://github.com/ewe-studios/ewe_specs"
+homepage = "https://github.com/ewe-studios/ewe_specs"
+
+[workspace.dependencies]
+ewe_specs_macros = { path = "ewe_specs_macros", version = "0.1.0" }
+
+[package]
+name = "ewe_specs"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "A small specification-by-example test framework for Rust"
+readme = "README.md"
+keywords = ["testing", "bdd", "specification", "fixture", "tdd"]
+categories = ["development-tools::testing"]
+# Repository files that do not belong in the published crate.
+exclude = ["/.github", "/release-plz.toml", "/rust-toolchain.toml"]
+
+[dependencies]
+ewe_specs_macros = { workspace = true }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

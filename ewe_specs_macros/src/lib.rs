@@ -41,6 +41,18 @@ mod specification;
 ///     // ...
 /// }
 /// ```
+///
+/// A scenario can be `async`. It then needs a runtime test attribute from the
+/// supported list, such as `#[tokio::test]`. The macro moves the attribute to
+/// the generated test and does not add `#[test]`.
+///
+/// ```text
+/// #[when]
+/// #[tokio::test]
+/// pub async fn starts_at_zero(&mut self) {
+///     // ...
+/// }
+/// ```
 #[proc_macro_attribute]
 pub fn specification(attr: TokenStream, item: TokenStream) -> TokenStream {
     specification::expand(attr.into(), item.into())

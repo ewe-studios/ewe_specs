@@ -93,7 +93,7 @@ counter_spec_tests!(http, HttpCounter, HttpCounter::new("http://localhost:8080")
 
 A fixture owns the driver and adds setup and shutdown. The generated test calls
 `setup` before the scenario and `shutdown` after it. `shutdown` also runs when
-the scenario panics.
+the scenario panics, for sync and async scenarios.
 
 ```rust
 use ewe_specs::{Fixture, specification, when};
@@ -147,6 +147,48 @@ where
 fixture_counter_tests!(http, HttpFixture);
 ```
 
+## Async scenarios
+
+A scenario can be `async`. It then needs a runtime test attribute from the
+macro's supported list. The macro moves the attribute to the generated test and
+does not add `#[test]`. The runtime of the attribute runs the test.
+
+```rust
+use ewe_specs::{specification, when};
+
+pub struct CounterSpec<D> {
+    driver: D,
+}
+
+#[specification(tests = counter_spec_tests)]
+impl<D> CounterSpec<D>
+where
+    D: AsyncCounter,
+{
+    pub fn new(driver: D) -> Self {
+        Self { driver }
+    }
+
+    #[when]
+    #[tokio::test]
+    pub async fn increments_when_asked(&mut self) {
+        self.driver.increment().await;
+        assert_eq!(self.driver.value().await, 1);
+    }
+}
+
+counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());
+```
+
+The supported attributes are in `RUNTIME_TEST_ATTRIBUTES` in
+`ewe_specs_macros/src/specification.rs`. The list starts with `tokio::test`,
+`valtron::test`, `async_std::test`, `actix_rt::test`, `actix_web::test`,
+`monoio::test` and `glommio::test`. Add the path of another runtime there when
+you need it.
+
+When at least one scenario is `async`, the generated `run` method is `async` as
+well.
+
 ## How it works
 
 For a plain specification, `#[specification(tests = counter_spec_tests)]` adds:
@@ -175,8 +217,12 @@ reads it to find the scenarios.
 
 - The specification is an inherent impl for a named type. Trait impls are not
   supported.
-- A scenario takes `&self` or `&mut self` and nothing else. It cannot be
-  `async`, generic, `unsafe`, or use an ABI. It cannot be named `run`.
+- A scenario takes `&self` or `&mut self` and nothing else. It cannot take
+  arguments, be generic, be `unsafe`, or use an ABI. It cannot be named `run`.
+- An async scenario needs exactly one runtime test attribute from the supported
+  list. A sync scenario cannot have one. The macro does not add `#[test]` to an
+  async test.
+- `run` is `async` when at least one scenario is `async`.
 - Plain mode needs exactly one generic type parameter: the driver. It does not
   accept lifetime parameters. Use fixture mode when the specification borrows
   its state.

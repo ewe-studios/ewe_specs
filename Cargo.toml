@@ -32,6 +32,9 @@ exclude = ["/.github", "/release-plz.toml", "/rust-toolchain.toml"]
 [dependencies]
 ewe_specs_macros = { workspace = true }
 
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

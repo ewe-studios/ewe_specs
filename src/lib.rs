@@ -55,9 +55,23 @@
 //! option and implement [`Fixture`]. The generated test calls `setup` before
 //! the scenario and `shutdown` after it. `shutdown` also runs when the
 //! scenario panics.
+//!
+//! # Async scenarios
+//!
+//! A scenario can be `async`. It then needs a runtime test attribute from the
+//! macro's supported list, such as `#[tokio::test]` or `#[valtron::test]`. The
+//! macro moves the attribute to the generated test and does not add `#[test]`.
+//! The runtime of the attribute runs the test. When any scenario is `async`,
+//! `run` is `async` too.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+use std::any::Any;
+use std::future::Future;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::pin::Pin;
+use std::task::{Context, Poll};
 
 pub use ewe_specs_macros::{specification, when};
 
@@ -81,6 +95,51 @@ pub trait Fixture {
     /// The generated test calls this method after the scenario, also when the
     /// scenario panics.
     fn shutdown(self);
+
+    /// Runs `future` and catches a panic raised while it is polled.
+    ///
+    /// The generated fixture tests use this method to run `shutdown` when an
+    /// async scenario panics. Do not call it from your own code.
+    #[doc(hidden)]
+    fn __catch_unwind<Fut>(future: Fut) -> CatchUnwind<Fut>
+    where
+        Self: Sized,
+        Fut: Future,
+    {
+        CatchUnwind::new(future)
+    }
+}
+
+/// A future that catches a panic raised while the inner future is polled.
+///
+/// The generated fixture tests use this type to run `shutdown` when an async
+/// scenario panics. Do not use it in your own code.
+#[doc(hidden)]
+pub struct CatchUnwind<Fut> {
+    future: Pin<Box<Fut>>,
+}
+
+impl<Fut> CatchUnwind<Fut> {
+    fn new(future: Fut) -> Self {
+        Self {
+            future: Box::pin(future),
+        }
+    }
+}
+
+impl<Fut: Future> Future for CatchUnwind<Fut> {
+    type Output = Result<Fut::Output, Box<dyn Any + Send>>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.get_mut();
+        let future = this.future.as_mut();
+
+        match catch_unwind(AssertUnwindSafe(|| future.poll(cx))) {
+            Ok(Poll::Ready(value)) => Poll::Ready(Ok(value)),
+            Ok(Poll::Pending) => Poll::Pending,
+            Err(payload) => Poll::Ready(Err(payload)),
+        }
+    }
 }
 
 /// The imports that a specification needs.

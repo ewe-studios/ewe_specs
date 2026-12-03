@@ -7,9 +7,24 @@ use syn::{
     Safety, Type,
 };
 
+/// Attribute paths that turn an `async fn` into a test.
+///
+/// An async scenario must carry one of these attributes. The macro moves the
+/// attribute to the generated test and does not add `#[test]`. Add the path of
+/// a new runtime here.
+const RUNTIME_TEST_ATTRIBUTES: &[&str] = &[
+    "tokio::test",
+    "valtron::test",
+    "async_std::test",
+    "actix_rt::test",
+    "actix_web::test",
+    "monoio::test",
+    "glommio::test",
+];
+
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
     let options = Options::parse(attr)?;
-    let impl_block: ItemImpl = syn::parse2(item)?;
+    let mut impl_block: ItemImpl = syn::parse2(item)?;
 
     if impl_block.trait_.is_some() {
         return Err(Error::new_spanned(
@@ -22,20 +37,20 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
     let mut scenarios = Vec::new();
     let mut existing_run = None;
 
-    for item in &impl_block.items {
-        let attrs = match item {
-            ImplItem::Const(item) => &item.attrs,
-            ImplItem::Fn(item) => &item.attrs,
-            ImplItem::Type(item) => &item.attrs,
-            ImplItem::Macro(item) => &item.attrs,
+    for item in &mut impl_block.items {
+        let marked = match item {
+            ImplItem::Const(item) => has_when(&item.attrs),
+            ImplItem::Fn(item) => has_when(&item.attrs),
+            ImplItem::Type(item) => has_when(&item.attrs),
+            ImplItem::Macro(item) => has_when(&item.attrs),
             _ => continue,
         };
-        let marked = has_when(attrs);
 
         match item {
             ImplItem::Fn(method) if marked => {
+                let runtime = take_runtime_test_attribute(method)?;
                 validate_scenario(method)?;
-                scenarios.push(Scenario::new(method));
+                scenarios.push(Scenario::new(method, runtime));
             }
             ImplItem::Fn(method) => {
                 if method.sig.ident == "run" {
@@ -68,13 +83,32 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
     let self_ty = &*impl_block.self_ty;
     let items = &impl_block.items;
 
+    let any_async = scenarios.iter().any(|scenario| scenario.is_async);
+    let run_asyncness = if any_async {
+        quote! { async }
+    } else {
+        quote! {}
+    };
+    let run_doc = if any_async {
+        "Runs every scenario in the order it is declared. This method is `async` because at least one scenario is `async`."
+    } else {
+        "Runs every scenario in the order it is declared."
+    };
+
     let run_calls = scenarios.iter().map(|scenario| {
         let ident = &scenario.ident;
         let cfgs = &scenario.cfgs;
 
-        quote! {
-            #(#cfgs)*
-            self.#ident();
+        if scenario.is_async {
+            quote! {
+                #(#cfgs)*
+                self.#ident().await;
+            }
+        } else {
+            quote! {
+                #(#cfgs)*
+                self.#ident();
+            }
         }
     });
 
@@ -83,7 +117,47 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
         let docs = &scenario.docs;
         let cfgs = &scenario.cfgs;
 
-        if options.fixture {
+        if scenario.is_async {
+            let runtime = scenario
+                .runtime
+                .as_ref()
+                .expect("an async scenario has a runtime attribute");
+
+            if options.fixture {
+                quote! {
+                    #(#docs)*
+                    #(#cfgs)*
+                    #runtime
+                    pub(crate) async fn #ident() {
+                        let mut fixture = <$fixture as Fixture>::setup();
+
+                        let outcome = {
+                            let mut spec = #spec_ident::new(&mut fixture);
+                            <$fixture as Fixture>::__catch_unwind(async move {
+                                spec.#ident().await;
+                            })
+                            .await
+                        };
+
+                        fixture.shutdown();
+
+                        if let Err(payload) = outcome {
+                            resume_unwind(payload);
+                        }
+                    }
+                }
+            } else {
+                quote! {
+                    #(#docs)*
+                    #(#cfgs)*
+                    #runtime
+                    pub(crate) async fn #ident() {
+                        let mut spec = #spec_ident::<$driver>::new($make);
+                        spec.#ident().await;
+                    }
+                }
+            }
+        } else if options.fixture {
             quote! {
                 #(#docs)*
                 #(#cfgs)*
@@ -124,6 +198,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                 mod $module {
                     #[allow(unused_imports)]
                     use super::*;
+                    #[allow(unused_imports)]
                     use ::std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
                     #(#test_fns)*
@@ -153,9 +228,9 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
         impl #impl_generics #self_ty #where_clause {
             #(#items)*
 
-            #[doc = "Runs every scenario in the order it is declared."]
+            #[doc = #run_doc]
             #[allow(dead_code)]
-            pub fn run(&mut self) {
+            pub #run_asyncness fn run(&mut self) {
                 #(#run_calls)*
             }
         }
@@ -215,16 +290,67 @@ struct Scenario {
     ident: syn::Ident,
     docs: Vec<Attribute>,
     cfgs: Vec<Attribute>,
+    runtime: Option<Attribute>,
+    is_async: bool,
 }
 
 impl Scenario {
-    fn new(method: &ImplItemFn) -> Self {
+    fn new(method: &ImplItemFn, runtime: Option<Attribute>) -> Self {
         Self {
             ident: method.sig.ident.clone(),
             docs: attrs_named(&method.attrs, "doc"),
             cfgs: attrs_named(&method.attrs, "cfg"),
+            runtime,
+            is_async: method.sig.asyncness.is_some(),
         }
     }
+}
+
+/// Removes the runtime test attribute from the method and returns it.
+///
+/// The attribute belongs on the generated test, not on the method. An async
+/// scenario needs exactly one such attribute. A sync scenario cannot have one.
+fn take_runtime_test_attribute(method: &mut ImplItemFn) -> Result<Option<Attribute>> {
+    let found = method
+        .attrs
+        .iter()
+        .enumerate()
+        .filter(|(_, attr)| is_runtime_test_attribute(attr))
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+
+    if method.sig.asyncness.is_some() {
+        match found.as_slice() {
+            [] => Err(Error::new(
+                method.sig.ident.span(),
+                "an async scenario needs a runtime test attribute such as `#[tokio::test]`",
+            )),
+            [index] => Ok(Some(method.attrs.remove(*index))),
+            _ => Err(Error::new(
+                method.sig.ident.span(),
+                "an async scenario can have only one runtime test attribute",
+            )),
+        }
+    } else if found.is_empty() {
+        Ok(None)
+    } else {
+        Err(Error::new(
+            method.sig.ident.span(),
+            "a runtime test attribute is only supported on an async scenario",
+        ))
+    }
+}
+
+fn is_runtime_test_attribute(attr: &Attribute) -> bool {
+    let path = attr
+        .path()
+        .segments
+        .iter()
+        .map(|segment| segment.ident.to_string())
+        .collect::<Vec<_>>()
+        .join("::");
+
+    RUNTIME_TEST_ATTRIBUTES.contains(&path.as_str())
 }
 
 fn has_when(attrs: &[Attribute]) -> bool {
@@ -246,13 +372,6 @@ fn attrs_named(attrs: &[Attribute], name: &str) -> Vec<Attribute> {
 
 fn validate_scenario(method: &ImplItemFn) -> Result<()> {
     let sig = &method.sig;
-
-    if let Some(asyncness) = &sig.asyncness {
-        return Err(Error::new(
-            asyncness.span,
-            "a scenario cannot be `async`; the generated test does not await it",
-        ));
-    }
 
     if let Some(abi) = &sig.abi {
         return Err(Error::new_spanned(

@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 
-use ewe_specs::{Fixture, specification, scenario};
+use ewe_specs::{Fixture, scenario, specification};
 
 thread_local! {
     static SHUTDOWNS: Cell<usize> = const { Cell::new(0) };

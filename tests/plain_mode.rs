@@ -1,6 +1,6 @@
 //! Plain-mode tests: one spec, two protocol drivers, one fresh case for each scenario.
 
-use ewe_specs::{specification, scenario};
+use ewe_specs::{scenario, specification};
 
 trait Counter {
     fn value(&self) -> i32;

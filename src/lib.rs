@@ -97,7 +97,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-pub use ewe_specs_macros::{specification, scenario};
+pub use ewe_specs_macros::{scenario, specification};
 
 /// A test fixture that owns a protocol driver.
 ///
@@ -171,5 +171,5 @@ impl<Fut: Future> Future for CatchUnwind<Fut> {
 
 /// The imports that a specification needs.
 pub mod prelude {
-    pub use crate::{Fixture, specification, scenario};
+    pub use crate::{Fixture, scenario, specification};
 }

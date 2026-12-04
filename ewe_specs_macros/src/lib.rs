@@ -80,9 +80,12 @@ pub fn specification(attr: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn scenario(attr: TokenStream, item: TokenStream) -> TokenStream {
     if !attr.is_empty() {
-        return syn::Error::new(proc_macro2::Span::call_site(), "`scenario` takes no options")
-            .into_compile_error()
-            .into();
+        return syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "`scenario` takes no options",
+        )
+        .into_compile_error()
+        .into();
     }
 
     item

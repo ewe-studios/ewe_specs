@@ -1,6 +1,6 @@
-//! Plain-mode tests: one spec, two drivers, one fresh case for each scenario.
+//! Plain-mode tests: one spec, two protocol drivers, one fresh case for each scenario.
 
-use ewe_specs::{specification, when};
+use ewe_specs::{specification, scenario};
 
 trait Counter {
     fn value(&self) -> i32;
@@ -74,7 +74,7 @@ impl Counter for OtherCounter {
 }
 
 struct CounterSpec<D> {
-    driver: D,
+    protocol_driver: D,
 }
 
 #[specification(tests = counter_spec_tests)]
@@ -82,25 +82,25 @@ impl<D> CounterSpec<D>
 where
     D: Counter,
 {
-    pub fn new(driver: D) -> Self {
-        Self { driver }
+    pub fn new(protocol_driver: D) -> Self {
+        Self { protocol_driver }
     }
 
-    #[when]
+    #[scenario]
     pub fn starts_at_zero(&mut self) {
-        assert_eq!(self.driver.events(), vec!["new"]);
-        self.driver.record("starts_at_zero");
-        assert_eq!(self.driver.value(), 0);
+        assert_eq!(self.protocol_driver.events(), vec!["new"]);
+        self.protocol_driver.record("starts_at_zero");
+        assert_eq!(self.protocol_driver.value(), 0);
     }
 
-    #[when]
+    #[scenario]
     pub fn increments_by_one(&mut self) {
-        self.driver.record("increments_by_one");
-        self.driver.increment();
-        assert_eq!(self.driver.value(), 1);
+        self.protocol_driver.record("increments_by_one");
+        self.protocol_driver.increment();
+        assert_eq!(self.protocol_driver.value(), 1);
     }
 
-    #[when]
+    #[scenario]
     #[cfg(any())]
     pub fn a_scenario_that_never_compiles(&mut self) {
         panic!("this scenario is disabled");
@@ -110,13 +110,37 @@ where
 counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());
 counter_spec_tests!(other, OtherCounter, OtherCounter::new());
 
+struct ConcreteCounterSpec {
+    protocol_driver: MemoryCounter,
+}
+
+#[specification(tests = concrete_counter_spec_tests)]
+impl ConcreteCounterSpec {
+    pub fn new(protocol_driver: MemoryCounter) -> Self {
+        Self { protocol_driver }
+    }
+
+    #[scenario]
+    pub fn starts_at_zero(&mut self) {
+        assert_eq!(self.protocol_driver.value(), 0);
+    }
+
+    #[scenario]
+    pub fn increments_by_one(&mut self) {
+        self.protocol_driver.increment();
+        assert_eq!(self.protocol_driver.value(), 1);
+    }
+}
+
+concrete_counter_spec_tests!(concrete_memory, MemoryCounter::new());
+
 #[test]
 fn run_calls_every_scenario_in_declaration_order() {
     let mut spec = CounterSpec::new(MemoryCounter::new());
     spec.run();
 
     assert_eq!(
-        spec.driver.events(),
+        spec.protocol_driver.events(),
         vec!["new", "starts_at_zero", "increments_by_one"]
     );
 }

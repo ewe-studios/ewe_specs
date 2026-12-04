@@ -7,11 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.1](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs-v0.1.0...ewe_specs-v0.1.1) - 2026-12-03
+## [0.4.0](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs-v0.1.0...ewe_specs-v0.4.0) - 2026-12-04
 
-### Other
+### Breaking
 
-- release
+- rename the test driver to protocol driver. `Fixture::Driver` is now `Fixture::ProtocolDriver`, and `Fixture::driver()` is now `Fixture::protocol_driver()`.
+- rename `#[when]` to `#[scenario]`.
+
+### Added
+
+- allow a concrete plain specification. The test macro takes `(module, make)`.
+- show a scenario DSL with a local DSL.
+
+### Documentation
+
+- explain protocol drivers and the business interface.
+- state where the production code and the test code live.
 
 ## [0.1.0](https://github.com/ewe-studios/ewe_specs/releases/tag/ewe_specs-v0.1.0) - 2026-12-03
 

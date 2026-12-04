@@ -39,10 +39,10 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
 
     for item in &mut impl_block.items {
         let marked = match item {
-            ImplItem::Const(item) => has_when(&item.attrs),
-            ImplItem::Fn(item) => has_when(&item.attrs),
-            ImplItem::Type(item) => has_when(&item.attrs),
-            ImplItem::Macro(item) => has_when(&item.attrs),
+            ImplItem::Const(item) => has_scenario(&item.attrs),
+            ImplItem::Fn(item) => has_scenario(&item.attrs),
+            ImplItem::Type(item) => has_scenario(&item.attrs),
+            ImplItem::Macro(item) => has_scenario(&item.attrs),
             _ => continue,
         };
 
@@ -60,7 +60,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
             _ if marked => {
                 return Err(Error::new_spanned(
                     item,
-                    "`#[when]` applies to methods only",
+                    "`#[scenario]` applies to methods only",
                 ));
             }
             _ => {}
@@ -112,6 +112,13 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
         }
     });
 
+    let has_protocol_driver_generic = impl_block.generics.type_params().count() == 1;
+    let new_spec = if has_protocol_driver_generic {
+        quote! { #spec_ident::<$protocol_driver>::new($make) }
+    } else {
+        quote! { #spec_ident::new($make) }
+    };
+
     let test_fns = scenarios.iter().map(|scenario| {
         let ident = &scenario.ident;
         let docs = &scenario.docs;
@@ -152,7 +159,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                     #(#cfgs)*
                     #runtime
                     pub(crate) async fn #ident() {
-                        let mut spec = #spec_ident::<$driver>::new($make);
+                        let mut spec = #new_spec;
                         spec.#ident().await;
                     }
                 }
@@ -185,7 +192,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                 #(#cfgs)*
                 #[test]
                 pub(crate) fn #ident() {
-                    let mut spec = #spec_ident::<$driver>::new($make);
+                    let mut spec = #new_spec;
                     spec.#ident();
                 }
             }
@@ -205,9 +212,20 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                 }
             };
         }
+    } else if has_protocol_driver_generic {
+        quote! {
+            ($module:ident, $protocol_driver:ty, $make:expr $(,)?) => {
+                mod $module {
+                    #[allow(unused_imports)]
+                    use super::*;
+
+                    #(#test_fns)*
+                }
+            };
+        }
     } else {
         quote! {
-            ($module:ident, $driver:ty, $make:expr $(,)?) => {
+            ($module:ident, $make:expr $(,)?) => {
                 mod $module {
                     #[allow(unused_imports)]
                     use super::*;
@@ -353,12 +371,12 @@ fn is_runtime_test_attribute(attr: &Attribute) -> bool {
     RUNTIME_TEST_ATTRIBUTES.contains(&path.as_str())
 }
 
-fn has_when(attrs: &[Attribute]) -> bool {
+fn has_scenario(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path()
             .segments
             .last()
-            .is_some_and(|segment| segment.ident == "when")
+            .is_some_and(|segment| segment.ident == "scenario")
     })
 }
 
@@ -453,10 +471,10 @@ fn validate_plain_generics(generics: &Generics) -> Result<()> {
         ));
     }
 
-    if generics.type_params().count() != 1 {
+    if generics.type_params().count() > 1 {
         return Err(Error::new(
             generics.span(),
-            "plain mode needs exactly one generic type parameter: the driver type",
+            "plain mode accepts at most one generic type parameter: the protocol driver type",
         ));
     }
 

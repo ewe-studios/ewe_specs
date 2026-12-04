@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 
-use ewe_specs::{Fixture, specification, when};
+use ewe_specs::{Fixture, specification, scenario};
 
 thread_local! {
     static SHUTDOWNS: Cell<usize> = const { Cell::new(0) };
@@ -16,12 +16,12 @@ trait Counter {
     fn events(&self) -> Vec<&'static str>;
 }
 
-struct RecordingDriver {
+struct RecordingProtocolDriver {
     value: i32,
     events: Vec<&'static str>,
 }
 
-impl RecordingDriver {
+impl RecordingProtocolDriver {
     fn new() -> Self {
         Self {
             value: 0,
@@ -30,7 +30,7 @@ impl RecordingDriver {
     }
 }
 
-impl Counter for RecordingDriver {
+impl Counter for RecordingProtocolDriver {
     fn value(&self) -> i32 {
         self.value
     }
@@ -49,24 +49,24 @@ impl Counter for RecordingDriver {
 }
 
 struct RecordingFixture {
-    driver: RecordingDriver,
+    protocol_driver: RecordingProtocolDriver,
     events: Vec<&'static str>,
     shutdown_called: bool,
 }
 
 impl Fixture for RecordingFixture {
-    type Driver = RecordingDriver;
+    type ProtocolDriver = RecordingProtocolDriver;
 
     fn setup() -> Self {
         Self {
-            driver: RecordingDriver::new(),
+            protocol_driver: RecordingProtocolDriver::new(),
             events: vec!["setup"],
             shutdown_called: false,
         }
     }
 
-    fn driver(&mut self) -> &mut Self::Driver {
-        &mut self.driver
+    fn protocol_driver(&mut self) -> &mut Self::ProtocolDriver {
+        &mut self.protocol_driver
     }
 
     fn shutdown(mut self) {
@@ -75,7 +75,7 @@ impl Fixture for RecordingFixture {
         SHUTDOWNS.with(|count| count.set(count.get() + 1));
 
         assert!(
-            self.driver.events().contains(&"scenario"),
+            self.protocol_driver.events().contains(&"scenario"),
             "the scenario did not run before shutdown: {:?}",
             self.events
         );
@@ -97,36 +97,36 @@ struct CounterSpec<'a, F: Fixture> {
 impl<'a, F> CounterSpec<'a, F>
 where
     F: Fixture,
-    F::Driver: Counter,
+    F::ProtocolDriver: Counter,
 {
     pub fn new(fixture: &'a mut F) -> Self {
         Self { fixture }
     }
 
-    fn driver(&mut self) -> &mut F::Driver {
-        self.fixture.driver()
+    fn protocol_driver(&mut self) -> &mut F::ProtocolDriver {
+        self.fixture.protocol_driver()
     }
 
-    #[when]
+    #[scenario]
     pub fn starts_at_zero(&mut self) {
-        let driver = self.driver();
+        let driver = self.protocol_driver();
         assert_eq!(driver.events(), vec!["new"]);
         driver.record("scenario");
         assert_eq!(driver.value(), 0);
     }
 
-    #[when]
+    #[scenario]
     pub fn increments_by_one(&mut self) {
-        let driver = self.driver();
+        let driver = self.protocol_driver();
         driver.record("scenario");
         driver.increment();
         assert_eq!(driver.value(), 1);
     }
 
-    #[when]
+    #[scenario]
     pub fn panics_when_asked(&mut self) {
         let should_panic = SHOULD_PANIC.with(Cell::get);
-        self.driver().record("scenario");
+        self.protocol_driver().record("scenario");
 
         if should_panic {
             panic!("the test asked this scenario to panic");

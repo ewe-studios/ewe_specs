@@ -42,12 +42,25 @@ mod specification;
 /// }
 /// ```
 ///
+/// A plain spec can be concrete. It then has no generic protocol driver parameter.
+/// The test macro takes `(module, make)` instead of `(module, protocol_driver, make)`.
+///
+/// ```text
+/// #[specification(tests = ownership_spec_tests)]
+/// impl OwnershipSpec {
+///     pub fn new(protocol_driver: AcmeDriver) -> Self { ... }
+///     // ...
+/// }
+///
+/// ownership_spec_tests!(acme, AcmeDriver::new());
+/// ```
+///
 /// A scenario can be `async`. It then needs a runtime test attribute from the
 /// supported list, such as `#[tokio::test]`. The macro moves the attribute to
 /// the generated test and does not add `#[test]`.
 ///
 /// ```text
-/// #[when]
+/// #[scenario]
 /// #[tokio::test]
 /// pub async fn starts_at_zero(&mut self) {
 ///     // ...
@@ -65,9 +78,9 @@ pub fn specification(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// The attribute has no effect on its own. `#[specification]` reads it to find
 /// the scenarios of the specification.
 #[proc_macro_attribute]
-pub fn when(attr: TokenStream, item: TokenStream) -> TokenStream {
+pub fn scenario(attr: TokenStream, item: TokenStream) -> TokenStream {
     if !attr.is_empty() {
-        return syn::Error::new(proc_macro2::Span::call_site(), "`when` takes no options")
+        return syn::Error::new(proc_macro2::Span::call_site(), "`scenario` takes no options")
             .into_compile_error()
             .into();
     }

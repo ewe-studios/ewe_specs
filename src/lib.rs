@@ -5,13 +5,34 @@
 //! macro. That macro turns each scenario into one Rust test. Run the tests with
 //! `cargo test`.
 //!
-//! # Plain driver
+//! # Protocol driver
 //!
-//! A plain specification owns its driver. The generated test builds a fresh
-//! driver for each case.
+//! The protocol driver is the test adapter. It drives the system under test:
+//! in process, over HTTP, over RPC, or through a page. The business interface
+//! is the production contract. The two can be the same type, and they can be
+//! different types.
+//!
+//! - When the spec runs in process, the business implementation can be the
+//!   protocol driver.
+//! - When the spec drives a remote system, the protocol driver implements the
+//!   business interface (or a protocol trait that extends it) by calling the
+//!   remote system.
+//!
+//! The crate names the adapter `ProtocolDriver` in a fixture and `D` in a plain
+//! spec. It does not require the adapter to be the business interface. The spec
+//! needs the behaviours, not the type identity.
+//!
+//! Do not put test-only operations in the business interface. Database
+//! inspection and failure injection are protocol or fixture concerns, not
+//! production behaviours.
+//!
+//! # Plain protocol driver
+//!
+//! A plain specification owns its protocol driver. The generated test builds a fresh
+//! protocol driver for each case.
 //!
 //! ```rust
-//! use ewe_specs::{specification, when};
+//! use ewe_specs::{specification, scenario};
 //!
 //! trait Counter {
 //!     fn value(&self) -> u32;
@@ -26,7 +47,7 @@
 //! }
 //!
 //! struct CounterSpec<D> {
-//!     driver: D,
+//!     protocol_driver: D,
 //! }
 //!
 //! #[specification(tests = counter_spec_tests)]
@@ -34,13 +55,13 @@
 //! where
 //!     D: Counter,
 //! {
-//!     pub fn new(driver: D) -> Self {
-//!         Self { driver }
+//!     pub fn new(protocol_driver: D) -> Self {
+//!         Self { protocol_driver }
 //!     }
 //!
-//!     #[when]
+//!     #[scenario]
 //!     pub fn starts_at_zero(&mut self) {
-//!         assert_eq!(self.driver.value(), 0);
+//!         assert_eq!(self.protocol_driver.value(), 0);
 //!     }
 //! }
 //!
@@ -49,9 +70,12 @@
 //! fn main() {}
 //! ```
 //!
+//! A plain spec can be concrete. It then has no generic protocol driver parameter, and
+//! the test macro takes `(module, make)` instead of `(module, protocol_driver, make)`.
+//!
 //! # Fixture
 //!
-//! A fixture owns the driver and adds setup and shutdown. Add the `fixture`
+//! A fixture owns the protocol driver and adds setup and shutdown. Add the `fixture`
 //! option and implement [`Fixture`]. The generated test calls `setup` before
 //! the scenario and `shutdown` after it. `shutdown` also runs when the
 //! scenario panics.
@@ -73,22 +97,25 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-pub use ewe_specs_macros::{specification, when};
+pub use ewe_specs_macros::{specification, scenario};
 
-/// A test fixture that owns a driver.
+/// A test fixture that owns a protocol driver.
+///
+/// The protocol driver is the adapter that drives the system under test. It is
+/// not necessarily the business interface.
 ///
 /// The generated fixture test calls [`Fixture::setup`] before the scenario and
 /// [`Fixture::shutdown`] after it. `shutdown` also runs when the scenario
 /// panics.
 pub trait Fixture {
-    /// The driver that the scenarios use.
-    type Driver;
+    /// The protocol driver that the scenarios use.
+    type ProtocolDriver;
 
-    /// Builds the fixture and its driver.
+    /// Builds the fixture and its protocol driver.
     fn setup() -> Self;
 
-    /// Returns the driver for a scenario.
-    fn driver(&mut self) -> &mut Self::Driver;
+    /// Returns the protocol driver for a scenario.
+    fn protocol_driver(&mut self) -> &mut Self::ProtocolDriver;
 
     /// Releases the fixture.
     ///
@@ -144,5 +171,5 @@ impl<Fut: Future> Future for CatchUnwind<Fut> {
 
 /// The imports that a specification needs.
 pub mod prelude {
-    pub use crate::{Fixture, specification, when};
+    pub use crate::{Fixture, specification, scenario};
 }

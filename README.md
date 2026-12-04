@@ -68,13 +68,16 @@ protocol or fixture concerns, not production behaviours.
 ## Where the code lives
 
 The service trait, the domain types, and the production implementation live in `src/`.
-The spec, the protocol trait, the protocol driver, the DSL, and the test values live in `tests/`.
+The spec, the DSL, and the test values live in `tests/`. The protocol trait and the protocol drivers live in `tests/protocol_drivers/`.
 
 ```text
 src/
-└── counter.rs          # Counter, MemoryCounter, domain types
+└── counter.rs               # Counter, MemoryCounter, domain types
 tests/
-└── counter_spec.rs     # CounterSpec, CounterProtocol, HttpCounterDriver, DSL
+├── protocol_drivers/
+│   ├── mod.rs
+│   └── http_counter.rs      # CounterProtocol, HttpCounterDriver
+└── counter_spec.rs          # CounterSpec, DSL
 ```
 
 `src/` never holds `#[scenario]`, `#[specification]`, a protocol driver, a protocol trait, a DSL, or test values.

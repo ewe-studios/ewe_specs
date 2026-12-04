@@ -20,6 +20,51 @@ cargo add --dev ewe_specs
 
 The crate needs Rust 1.85 or newer.
 
+## Protocol driver and business interface
+
+The business interface is the production contract. It defines the behaviours of the system.
+The protocol driver is the test adapter. It drives the system under test for the executable spec.
+
+They can be the same type:
+
+```rust
+struct InProcessCounter {
+    value: u32,
+}
+
+impl Counter for InProcessCounter {
+    // ...
+}
+
+// The business implementation is the protocol driver.
+counter_spec_tests!(in_process, InProcessCounter, InProcessCounter::new());
+```
+
+They can be different types:
+
+```rust
+struct HttpCounterDriver {
+    client: HttpClient,
+}
+
+impl Counter for HttpCounterDriver {
+    fn value(&self) -> u32 {
+        self.client.get("/value")
+    }
+
+    fn increment(&mut self) {
+        self.client.post("/increment");
+    }
+}
+
+// The protocol driver maps HTTP to the business interface.
+counter_spec_tests!(http, HttpCounterDriver, HttpCounterDriver::new(BASE_URL));
+```
+
+The spec needs the behaviours, not the type identity. The business interface stays the production contract.
+Do not put test-only operations in the business interface. Database inspection and failure injection are
+protocol or fixture concerns, not production behaviours.
+
 ## Plain protocol driver
 
 A plain specification owns its protocol driver. The generated test builds a fresh protocol driver

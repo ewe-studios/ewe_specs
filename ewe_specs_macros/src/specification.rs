@@ -39,10 +39,10 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
 
     for item in &mut impl_block.items {
         let marked = match item {
-            ImplItem::Const(item) => has_when(&item.attrs),
-            ImplItem::Fn(item) => has_when(&item.attrs),
-            ImplItem::Type(item) => has_when(&item.attrs),
-            ImplItem::Macro(item) => has_when(&item.attrs),
+            ImplItem::Const(item) => has_scenario(&item.attrs),
+            ImplItem::Fn(item) => has_scenario(&item.attrs),
+            ImplItem::Type(item) => has_scenario(&item.attrs),
+            ImplItem::Macro(item) => has_scenario(&item.attrs),
             _ => continue,
         };
 
@@ -60,7 +60,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
             _ if marked => {
                 return Err(Error::new_spanned(
                     item,
-                    "`#[when]` applies to methods only",
+                    "`#[scenario]` applies to methods only",
                 ));
             }
             _ => {}
@@ -353,12 +353,12 @@ fn is_runtime_test_attribute(attr: &Attribute) -> bool {
     RUNTIME_TEST_ATTRIBUTES.contains(&path.as_str())
 }
 
-fn has_when(attrs: &[Attribute]) -> bool {
+fn has_scenario(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path()
             .segments
             .last()
-            .is_some_and(|segment| segment.ident == "when")
+            .is_some_and(|segment| segment.ident == "scenario")
     })
 }
 

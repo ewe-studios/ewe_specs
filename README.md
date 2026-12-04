@@ -26,7 +26,7 @@ A plain specification owns its driver. The generated test builds a fresh driver
 for each case.
 
 ```rust
-use ewe_specs::{specification, when};
+use ewe_specs::{specification, scenario};
 
 pub trait Counter {
     fn value(&self) -> u32;
@@ -66,12 +66,12 @@ where
         Self { driver }
     }
 
-    #[when]
+    #[scenario]
     pub fn starts_at_zero(&mut self) {
         assert_eq!(self.driver.value(), 0);
     }
 
-    #[when]
+    #[scenario]
     pub fn increments_by_one(&mut self) {
         self.driver.increment();
         assert_eq!(self.driver.value(), 1);
@@ -96,7 +96,7 @@ A fixture owns the driver and adds setup and shutdown. The generated test calls
 the scenario panics, for sync and async scenarios.
 
 ```rust
-use ewe_specs::{Fixture, specification, when};
+use ewe_specs::{Fixture, specification, scenario};
 
 pub struct HttpFixture {
     driver: HttpCounter,
@@ -138,7 +138,7 @@ where
         self.fixture.driver()
     }
 
-    #[when]
+    #[scenario]
     pub fn starts_at_zero(&mut self) {
         assert_eq!(self.driver().value(), 0);
     }
@@ -154,7 +154,7 @@ macro's supported list. The macro moves the attribute to the generated test and
 does not add `#[test]`. The runtime of the attribute runs the test.
 
 ```rust
-use ewe_specs::{specification, when};
+use ewe_specs::{specification, scenario};
 
 pub struct CounterSpec<D> {
     driver: D,
@@ -169,7 +169,7 @@ where
         Self { driver }
     }
 
-    #[when]
+    #[scenario]
     #[tokio::test]
     pub async fn increments_when_asked(&mut self) {
         self.driver.increment().await;
@@ -210,7 +210,7 @@ It also defines `counter_spec_tests!`. Each invocation creates a module with one
 `#[test]` for each scenario. The test builds a fresh driver, then calls the
 scenario.
 
-`#[when]` marks a scenario. It has no effect on its own. `#[specification]`
+`#[scenario]` marks a scenario. It has no effect on its own. `#[specification]`
 reads it to find the scenarios.
 
 ## Rules and limits

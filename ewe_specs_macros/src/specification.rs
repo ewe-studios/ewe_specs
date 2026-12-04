@@ -112,9 +112,9 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
         }
     });
 
-    let has_driver_generic = impl_block.generics.type_params().count() == 1;
-    let new_spec = if has_driver_generic {
-        quote! { #spec_ident::<$driver>::new($make) }
+    let has_protocol_driver_generic = impl_block.generics.type_params().count() == 1;
+    let new_spec = if has_protocol_driver_generic {
+        quote! { #spec_ident::<$protocol_driver>::new($make) }
     } else {
         quote! { #spec_ident::new($make) }
     };
@@ -212,9 +212,9 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                 }
             };
         }
-    } else if has_driver_generic {
+    } else if has_protocol_driver_generic {
         quote! {
-            ($module:ident, $driver:ty, $make:expr $(,)?) => {
+            ($module:ident, $protocol_driver:ty, $make:expr $(,)?) => {
                 mod $module {
                     #[allow(unused_imports)]
                     use super::*;
@@ -474,7 +474,7 @@ fn validate_plain_generics(generics: &Generics) -> Result<()> {
     if generics.type_params().count() > 1 {
         return Err(Error::new(
             generics.span(),
-            "plain mode accepts at most one generic type parameter: the driver type",
+            "plain mode accepts at most one generic type parameter: the protocol driver type",
         ));
     }
 

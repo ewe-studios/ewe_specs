@@ -42,13 +42,13 @@ mod specification;
 /// }
 /// ```
 ///
-/// A plain spec can be concrete. It then has no generic driver parameter.
-/// The test macro takes `(module, make)` instead of `(module, driver, make)`.
+/// A plain spec can be concrete. It then has no generic protocol driver parameter.
+/// The test macro takes `(module, make)` instead of `(module, protocol_driver, make)`.
 ///
 /// ```text
 /// #[specification(tests = ownership_spec_tests)]
 /// impl OwnershipSpec {
-///     pub fn new(driver: AcmeDriver) -> Self { ... }
+///     pub fn new(protocol_driver: AcmeDriver) -> Self { ... }
 ///     // ...
 /// }
 ///

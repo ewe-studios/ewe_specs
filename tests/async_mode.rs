@@ -35,7 +35,7 @@ impl AsyncCounter for Counter {
 }
 
 struct CounterSpec<D> {
-    driver: D,
+    protocol_driver: D,
 }
 
 #[specification(tests = async_counter_spec_tests)]
@@ -43,23 +43,23 @@ impl<D> CounterSpec<D>
 where
     D: AsyncCounter,
 {
-    pub fn new(driver: D) -> Self {
-        Self { driver }
+    pub fn new(protocol_driver: D) -> Self {
+        Self { protocol_driver }
     }
 
     #[scenario]
     #[tokio::test]
     pub async fn starts_at_zero(&mut self) {
         tokio::task::yield_now().await;
-        assert_eq!(self.driver.value(), 0);
+        assert_eq!(self.protocol_driver.value(), 0);
     }
 
     #[scenario]
     #[tokio::test]
     pub async fn increments_by_one(&mut self) {
-        self.driver.increment();
+        self.protocol_driver.increment();
         tokio::task::yield_now().await;
-        assert_eq!(self.driver.value(), 1);
+        assert_eq!(self.protocol_driver.value(), 1);
     }
 }
 
@@ -72,7 +72,7 @@ async fn run_calls_every_async_scenario() {
 }
 
 struct MixedSpec<D> {
-    driver: D,
+    protocol_driver: D,
 }
 
 #[specification(tests = mixed_spec_tests)]
@@ -80,21 +80,21 @@ impl<D> MixedSpec<D>
 where
     D: AsyncCounter,
 {
-    pub fn new(driver: D) -> Self {
-        Self { driver }
+    pub fn new(protocol_driver: D) -> Self {
+        Self { protocol_driver }
     }
 
     #[scenario]
     pub fn starts_at_zero(&mut self) {
-        assert_eq!(self.driver.value(), 0);
+        assert_eq!(self.protocol_driver.value(), 0);
     }
 
     #[scenario]
     #[tokio::test]
     pub async fn increments_by_one(&mut self) {
-        self.driver.increment();
+        self.protocol_driver.increment();
         tokio::task::yield_now().await;
-        assert_eq!(self.driver.value(), 1);
+        assert_eq!(self.protocol_driver.value(), 1);
     }
 }
 
@@ -107,22 +107,22 @@ async fn run_calls_sync_and_async_scenarios() {
 }
 
 struct RecordingFixture {
-    driver: Counter,
+    protocol_driver: Counter,
     shutdown_called: bool,
 }
 
 impl Fixture for RecordingFixture {
-    type Driver = Counter;
+    type ProtocolDriver = Counter;
 
     fn setup() -> Self {
         Self {
-            driver: Counter::new(),
+            protocol_driver: Counter::new(),
             shutdown_called: false,
         }
     }
 
-    fn driver(&mut self) -> &mut Self::Driver {
-        &mut self.driver
+    fn protocol_driver(&mut self) -> &mut Self::ProtocolDriver {
+        &mut self.protocol_driver
     }
 
     fn shutdown(mut self) {
@@ -145,21 +145,21 @@ struct FixtureSpec<'a, F: Fixture> {
 impl<'a, F> FixtureSpec<'a, F>
 where
     F: Fixture,
-    F::Driver: AsyncCounter,
+    F::ProtocolDriver: AsyncCounter,
 {
     pub fn new(fixture: &'a mut F) -> Self {
         Self { fixture }
     }
 
-    fn driver(&mut self) -> &mut F::Driver {
-        self.fixture.driver()
+    fn protocol_driver(&mut self) -> &mut F::ProtocolDriver {
+        self.fixture.protocol_driver()
     }
 
     #[scenario]
     #[tokio::test]
     pub async fn panics_when_asked(&mut self) {
         let should_panic = SHOULD_PANIC.with(Cell::get);
-        self.driver().increment();
+        self.protocol_driver().increment();
         tokio::task::yield_now().await;
 
         if should_panic {

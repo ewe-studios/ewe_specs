@@ -10,7 +10,7 @@ A small specification-by-example test framework for Rust.
 Write each scenario as a method on a specification struct. The `#[specification]`
 attribute gives the struct a `run` method and defines a macro. That macro turns
 each scenario into one Rust test. `cargo test` runs one case for every scenario,
-for every driver or fixture.
+for every protocol driver or fixture.
 
 ## Install
 
@@ -20,9 +20,9 @@ cargo add --dev ewe_specs
 
 The crate needs Rust 1.85 or newer.
 
-## Plain driver
+## Plain protocol driver
 
-A plain specification owns its driver. The generated test builds a fresh driver
+A plain specification owns its protocol driver. The generated test builds a fresh protocol driver
 for each case.
 
 ```rust
@@ -54,7 +54,7 @@ impl Counter for MemoryCounter {
 }
 
 pub struct CounterSpec<D> {
-    driver: D,
+    protocol_driver: D,
 }
 
 #[specification(tests = counter_spec_tests)]
@@ -62,60 +62,60 @@ impl<D> CounterSpec<D>
 where
     D: Counter,
 {
-    pub fn new(driver: D) -> Self {
-        Self { driver }
+    pub fn new(protocol_driver: D) -> Self {
+        Self { protocol_driver }
     }
 
     #[scenario]
     pub fn starts_at_zero(&mut self) {
-        assert_eq!(self.driver.value(), 0);
+        assert_eq!(self.protocol_driver.value(), 0);
     }
 
     #[scenario]
     pub fn increments_by_one(&mut self) {
-        self.driver.increment();
-        assert_eq!(self.driver.value(), 1);
+        self.protocol_driver.increment();
+        assert_eq!(self.protocol_driver.value(), 1);
     }
 }
 
 counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());
 ```
 
-Use the same specification with another driver:
+Use the same specification with another protocol driver:
 
 ```rust
 counter_spec_tests!(http, HttpCounter, HttpCounter::new("http://localhost:8080"));
 ```
 
-`cargo test` then runs four cases: two scenarios for each driver.
+`cargo test` then runs four cases: two scenarios for each protocol driver.
 
-## Concrete driver
+## Concrete protocol driver
 
-A plain spec can be concrete. It then holds a concrete driver and has no generic
+A plain spec can be concrete. It then holds a concrete protocol driver and has no generic
 parameter. The test macro takes `(module, make)`.
 
 ```rust
 struct OwnershipSpec {
-    driver: AcmeDriver,
+    protocol_driver: AcmeDriver,
 }
 
 #[specification(tests = ownership_spec_tests)]
 impl OwnershipSpec {
-    pub fn new(driver: AcmeDriver) -> Self {
-        Self { driver }
+    pub fn new(protocol_driver: AcmeDriver) -> Self {
+        Self { protocol_driver }
     }
 
     #[scenario]
     pub fn starts_at_zero(&mut self) {
-        assert_eq!(self.driver.value(), 0);
+        assert_eq!(self.protocol_driver.value(), 0);
     }
 }
 
 ownership_spec_tests!(acme, AcmeDriver::new());
 ```
 
-Use a concrete spec when the driver is the feature's test double and the spec
-does not need to run against several drivers.
+Use a concrete spec when the protocol driver is the feature's test double and the spec
+does not need to run against several protocol drivers.
 
 ## Scenario DSL
 
@@ -181,7 +181,7 @@ the test double. The test macro supplies the concrete implementation.
 
 ## Fixture
 
-A fixture owns the driver and adds setup and shutdown. The generated test calls
+A fixture owns the protocol driver and adds setup and shutdown. The generated test calls
 `setup` before the scenario and `shutdown` after it. `shutdown` also runs when
 the scenario panics, for sync and async scenarios.
 
@@ -189,24 +189,24 @@ the scenario panics, for sync and async scenarios.
 use ewe_specs::{Fixture, specification, scenario};
 
 pub struct HttpFixture {
-    driver: HttpCounter,
+    protocol_driver: HttpCounter,
 }
 
 impl Fixture for HttpFixture {
-    type Driver = HttpCounter;
+    type ProtocolDriver = HttpCounter;
 
     fn setup() -> Self {
         Self {
-            driver: HttpCounter::new("http://localhost:8080"),
+            protocol_driver: HttpCounter::new("http://localhost:8080"),
         }
     }
 
-    fn driver(&mut self) -> &mut Self::Driver {
-        &mut self.driver
+    fn protocol_driver(&mut self) -> &mut Self::ProtocolDriver {
+        &mut self.protocol_driver
     }
 
     fn shutdown(self) {
-        self.driver.close();
+        self.protocol_driver.close();
     }
 }
 
@@ -218,19 +218,19 @@ pub struct CounterSpec<'a, F: Fixture> {
 impl<'a, F> CounterSpec<'a, F>
 where
     F: Fixture,
-    F::Driver: Counter,
+    F::ProtocolDriver: Counter,
 {
     pub fn new(fixture: &'a mut F) -> Self {
         Self { fixture }
     }
 
-    fn driver(&mut self) -> &mut F::Driver {
-        self.fixture.driver()
+    fn protocol_driver(&mut self) -> &mut F::ProtocolDriver {
+        self.fixture.protocol_driver()
     }
 
     #[scenario]
     pub fn starts_at_zero(&mut self) {
-        assert_eq!(self.driver().value(), 0);
+        assert_eq!(self.protocol_driver().value(), 0);
     }
 }
 
@@ -247,7 +247,7 @@ does not add `#[test]`. The runtime of the attribute runs the test.
 use ewe_specs::{specification, scenario};
 
 pub struct CounterSpec<D> {
-    driver: D,
+    protocol_driver: D,
 }
 
 #[specification(tests = counter_spec_tests)]
@@ -255,15 +255,15 @@ impl<D> CounterSpec<D>
 where
     D: AsyncCounter,
 {
-    pub fn new(driver: D) -> Self {
-        Self { driver }
+    pub fn new(protocol_driver: D) -> Self {
+        Self { protocol_driver }
     }
 
     #[scenario]
     #[tokio::test]
     pub async fn increments_when_asked(&mut self) {
-        self.driver.increment().await;
-        assert_eq!(self.driver.value().await, 1);
+        self.protocol_driver.increment().await;
+        assert_eq!(self.protocol_driver.value().await, 1);
     }
 }
 
@@ -297,7 +297,7 @@ where
 ```
 
 It also defines `counter_spec_tests!`. Each invocation creates a module with one
-`#[test]` for each scenario. The test builds a fresh driver, then calls the
+`#[test]` for each scenario. The test builds a fresh protocol driver, then calls the
 scenario.
 
 `#[scenario]` marks a scenario. It has no effect on its own. `#[specification]`
@@ -313,21 +313,21 @@ reads it to find the scenarios.
   list. A sync scenario cannot have one. The macro does not add `#[test]` to an
   async test.
 - `run` is `async` when at least one scenario is `async`.
-- Plain mode needs exactly one generic type parameter: the driver. It does not
+- Plain mode needs exactly one generic type parameter: the protocol driver. It does not
   accept lifetime parameters. Use fixture mode when the specification borrows
   its state.
 - Invoke the generated test macro in the same module as the specification and
   after the impl. The macro is defined where `#[specification]` expands.
-- The driver argument to the test macro must be a type. The constructor
+- The protocol driver argument to the test macro must be a type. The constructor
   argument must be an expression that works at module scope, such as
-  `Driver::new()`.
+  `ProtocolDriver::new()`.
 - A `#[cfg]` on a scenario follows the scenario into the generated test and
   `run`. Put a `#[cfg]` that covers the whole specification above
   `#[specification]`.
 - Fixture `shutdown` does not run under `panic = "abort"`, because the test
   cannot catch the panic.
 - Rust runs tests in parallel by default. Each case has its own fixture or
-  driver, but a fixture that uses a fixed port or path must avoid collisions.
+  protocol driver, but a fixture that uses a fixed port or path must avoid collisions.
 
 ## Releasing
 

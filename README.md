@@ -117,6 +117,68 @@ ownership_spec_tests!(acme, AcmeDriver::new());
 Use a concrete spec when the driver is the feature's test double and the spec
 does not need to run against several drivers.
 
+## Scenario DSL
+
+A scenario reads as the Gherkin. Put the business words in a DSL. The DSL holds
+the service (the production trait) and the state that the steps produce. The
+scenario calls the DSL, and the DSL calls the service.
+
+```rust
+pub struct CounterSpec<S> {
+    service: S,
+}
+
+#[specification(tests = counter_spec_tests)]
+impl<S> CounterSpec<S>
+where
+    S: Counter,
+{
+    pub fn new(service: S) -> Self {
+        Self { service }
+    }
+
+    #[scenario]
+    pub fn increments_by_one(&mut self) {
+        let mut dsl = CounterDsl {
+            service: &mut self.service,
+            before: 0,
+        };
+        dsl.given_the_counter_starts_at_zero();
+        dsl.when_i_increment_it_once();
+        dsl.then_the_counter_reads_one();
+
+        struct CounterDsl<'a, S> {
+            service: &'a mut S,
+            before: u32,
+        }
+
+        impl<'a, S: Counter> CounterDsl<'a, S> {
+            fn given_the_counter_starts_at_zero(&mut self) {
+                self.before = self.service.value();
+                assert_eq!(self.before, 0);
+            }
+
+            fn when_i_increment_it_once(&mut self) {
+                self.service.increment();
+            }
+
+            fn then_the_counter_reads_one(&mut self) {
+                assert_eq!(self.service.value(), self.before + 1);
+            }
+        }
+    }
+}
+
+counter_spec_tests!(acme, MemoryCounter, MemoryCounter::new());
+```
+
+The DSL is local to the scenario. Rust items are visible in the whole block, so
+the struct and its `impl` can sit below the calls. Move the same struct to the
+module level when several scenarios share the steps.
+
+The service is the production trait (`S: Counter`). The DSL does not know about
+the test double. The test macro supplies the concrete implementation.
+
 ## Fixture
 
 A fixture owns the driver and adds setup and shutdown. The generated test calls

@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 
-use ewe_specs::{Fixture, specification, when};
+use ewe_specs::{Fixture, specification, scenario};
 
 thread_local! {
     static SHUTDOWNS: Cell<usize> = const { Cell::new(0) };
@@ -47,14 +47,14 @@ where
         Self { driver }
     }
 
-    #[when]
+    #[scenario]
     #[tokio::test]
     pub async fn starts_at_zero(&mut self) {
         tokio::task::yield_now().await;
         assert_eq!(self.driver.value(), 0);
     }
 
-    #[when]
+    #[scenario]
     #[tokio::test]
     pub async fn increments_by_one(&mut self) {
         self.driver.increment();
@@ -84,12 +84,12 @@ where
         Self { driver }
     }
 
-    #[when]
+    #[scenario]
     pub fn starts_at_zero(&mut self) {
         assert_eq!(self.driver.value(), 0);
     }
 
-    #[when]
+    #[scenario]
     #[tokio::test]
     pub async fn increments_by_one(&mut self) {
         self.driver.increment();
@@ -155,7 +155,7 @@ where
         self.fixture.driver()
     }
 
-    #[when]
+    #[scenario]
     #[tokio::test]
     pub async fn panics_when_asked(&mut self) {
         let should_panic = SHOULD_PANIC.with(Cell::get);

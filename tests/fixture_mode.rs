@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 
-use ewe_specs::{Fixture, specification, when};
+use ewe_specs::{Fixture, specification, scenario};
 
 thread_local! {
     static SHUTDOWNS: Cell<usize> = const { Cell::new(0) };
@@ -107,7 +107,7 @@ where
         self.fixture.driver()
     }
 
-    #[when]
+    #[scenario]
     pub fn starts_at_zero(&mut self) {
         let driver = self.driver();
         assert_eq!(driver.events(), vec!["new"]);
@@ -115,7 +115,7 @@ where
         assert_eq!(driver.value(), 0);
     }
 
-    #[when]
+    #[scenario]
     pub fn increments_by_one(&mut self) {
         let driver = self.driver();
         driver.record("scenario");
@@ -123,7 +123,7 @@ where
         assert_eq!(driver.value(), 1);
     }
 
-    #[when]
+    #[scenario]
     pub fn panics_when_asked(&mut self) {
         let should_panic = SHOULD_PANIC.with(Cell::get);
         self.driver().record("scenario");

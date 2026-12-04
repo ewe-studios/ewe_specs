@@ -7,7 +7,7 @@ Do not depend on this crate directly. Use `ewe_specs`, which re-exports these
 macros together with the `Fixture` trait.
 
 ```rust
-use ewe_specs::{specification, when};
+use ewe_specs::{specification, scenario};
 ```
 
 ## License

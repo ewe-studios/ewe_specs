@@ -11,7 +11,7 @@
 //! driver for each case.
 //!
 //! ```rust
-//! use ewe_specs::{specification, when};
+//! use ewe_specs::{specification, scenario};
 //!
 //! trait Counter {
 //!     fn value(&self) -> u32;
@@ -38,7 +38,7 @@
 //!         Self { driver }
 //!     }
 //!
-//!     #[when]
+//!     #[scenario]
 //!     pub fn starts_at_zero(&mut self) {
 //!         assert_eq!(self.driver.value(), 0);
 //!     }
@@ -73,7 +73,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-pub use ewe_specs_macros::{specification, when};
+pub use ewe_specs_macros::{specification, scenario};
 
 /// A test fixture that owns a driver.
 ///
@@ -144,5 +144,5 @@ impl<Fut: Future> Future for CatchUnwind<Fut> {
 
 /// The imports that a specification needs.
 pub mod prelude {
-    pub use crate::{Fixture, specification, when};
+    pub use crate::{Fixture, specification, scenario};
 }

@@ -1,6 +1,6 @@
 //! Plain-mode tests: one spec, two drivers, one fresh case for each scenario.
 
-use ewe_specs::{specification, when};
+use ewe_specs::{specification, scenario};
 
 trait Counter {
     fn value(&self) -> i32;
@@ -86,21 +86,21 @@ where
         Self { driver }
     }
 
-    #[when]
+    #[scenario]
     pub fn starts_at_zero(&mut self) {
         assert_eq!(self.driver.events(), vec!["new"]);
         self.driver.record("starts_at_zero");
         assert_eq!(self.driver.value(), 0);
     }
 
-    #[when]
+    #[scenario]
     pub fn increments_by_one(&mut self) {
         self.driver.record("increments_by_one");
         self.driver.increment();
         assert_eq!(self.driver.value(), 1);
     }
 
-    #[when]
+    #[scenario]
     #[cfg(any())]
     pub fn a_scenario_that_never_compiles(&mut self) {
         panic!("this scenario is disabled");

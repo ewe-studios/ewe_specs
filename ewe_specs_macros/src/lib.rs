@@ -47,7 +47,7 @@ mod specification;
 /// the generated test and does not add `#[test]`.
 ///
 /// ```text
-/// #[when]
+/// #[scenario]
 /// #[tokio::test]
 /// pub async fn starts_at_zero(&mut self) {
 ///     // ...
@@ -65,9 +65,9 @@ pub fn specification(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// The attribute has no effect on its own. `#[specification]` reads it to find
 /// the scenarios of the specification.
 #[proc_macro_attribute]
-pub fn when(attr: TokenStream, item: TokenStream) -> TokenStream {
+pub fn scenario(attr: TokenStream, item: TokenStream) -> TokenStream {
     if !attr.is_empty() {
-        return syn::Error::new(proc_macro2::Span::call_site(), "`when` takes no options")
+        return syn::Error::new(proc_macro2::Span::call_site(), "`scenario` takes no options")
             .into_compile_error()
             .into();
     }

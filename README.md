@@ -89,6 +89,34 @@ counter_spec_tests!(http, HttpCounter, HttpCounter::new("http://localhost:8080")
 
 `cargo test` then runs four cases: two scenarios for each driver.
 
+## Concrete driver
+
+A plain spec can be concrete. It then holds a concrete driver and has no generic
+parameter. The test macro takes `(module, make)`.
+
+```rust
+struct OwnershipSpec {
+    driver: AcmeDriver,
+}
+
+#[specification(tests = ownership_spec_tests)]
+impl OwnershipSpec {
+    pub fn new(driver: AcmeDriver) -> Self {
+        Self { driver }
+    }
+
+    #[scenario]
+    pub fn starts_at_zero(&mut self) {
+        assert_eq!(self.driver.value(), 0);
+    }
+}
+
+ownership_spec_tests!(acme, AcmeDriver::new());
+```
+
+Use a concrete spec when the driver is the feature's test double and the spec
+does not need to run against several drivers.
+
 ## Fixture
 
 A fixture owns the driver and adds setup and shutdown. The generated test calls

@@ -110,6 +110,30 @@ where
 counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());
 counter_spec_tests!(other, OtherCounter, OtherCounter::new());
 
+struct ConcreteCounterSpec {
+    driver: MemoryCounter,
+}
+
+#[specification(tests = concrete_counter_spec_tests)]
+impl ConcreteCounterSpec {
+    pub fn new(driver: MemoryCounter) -> Self {
+        Self { driver }
+    }
+
+    #[scenario]
+    pub fn starts_at_zero(&mut self) {
+        assert_eq!(self.driver.value(), 0);
+    }
+
+    #[scenario]
+    pub fn increments_by_one(&mut self) {
+        self.driver.increment();
+        assert_eq!(self.driver.value(), 1);
+    }
+}
+
+concrete_counter_spec_tests!(concrete_memory, MemoryCounter::new());
+
 #[test]
 fn run_calls_every_scenario_in_declaration_order() {
     let mut spec = CounterSpec::new(MemoryCounter::new());

@@ -112,6 +112,13 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
         }
     });
 
+    let has_driver_generic = impl_block.generics.type_params().count() == 1;
+    let new_spec = if has_driver_generic {
+        quote! { #spec_ident::<$driver>::new($make) }
+    } else {
+        quote! { #spec_ident::new($make) }
+    };
+
     let test_fns = scenarios.iter().map(|scenario| {
         let ident = &scenario.ident;
         let docs = &scenario.docs;
@@ -152,7 +159,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                     #(#cfgs)*
                     #runtime
                     pub(crate) async fn #ident() {
-                        let mut spec = #spec_ident::<$driver>::new($make);
+                        let mut spec = #new_spec;
                         spec.#ident().await;
                     }
                 }
@@ -185,7 +192,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                 #(#cfgs)*
                 #[test]
                 pub(crate) fn #ident() {
-                    let mut spec = #spec_ident::<$driver>::new($make);
+                    let mut spec = #new_spec;
                     spec.#ident();
                 }
             }
@@ -205,9 +212,20 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                 }
             };
         }
-    } else {
+    } else if has_driver_generic {
         quote! {
             ($module:ident, $driver:ty, $make:expr $(,)?) => {
+                mod $module {
+                    #[allow(unused_imports)]
+                    use super::*;
+
+                    #(#test_fns)*
+                }
+            };
+        }
+    } else {
+        quote! {
+            ($module:ident, $make:expr $(,)?) => {
                 mod $module {
                     #[allow(unused_imports)]
                     use super::*;
@@ -453,10 +471,10 @@ fn validate_plain_generics(generics: &Generics) -> Result<()> {
         ));
     }
 
-    if generics.type_params().count() != 1 {
+    if generics.type_params().count() > 1 {
         return Err(Error::new(
             generics.span(),
-            "plain mode needs exactly one generic type parameter: the driver type",
+            "plain mode accepts at most one generic type parameter: the driver type",
         ));
     }
 

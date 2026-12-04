@@ -42,6 +42,19 @@ mod specification;
 /// }
 /// ```
 ///
+/// A plain spec can be concrete. It then has no generic driver parameter.
+/// The test macro takes `(module, make)` instead of `(module, driver, make)`.
+///
+/// ```text
+/// #[specification(tests = ownership_spec_tests)]
+/// impl OwnershipSpec {
+///     pub fn new(driver: AcmeDriver) -> Self { ... }
+///     // ...
+/// }
+///
+/// ownership_spec_tests!(acme, AcmeDriver::new());
+/// ```
+///
 /// A scenario can be `async`. It then needs a runtime test attribute from the
 /// supported list, such as `#[tokio::test]`. The macro moves the attribute to
 /// the generated test and does not add `#[test]`.

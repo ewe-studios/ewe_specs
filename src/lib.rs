@@ -49,6 +49,9 @@
 //! fn main() {}
 //! ```
 //!
+//! A plain spec can be concrete. It then has no generic driver parameter, and
+//! the test macro takes `(module, make)` instead of `(module, driver, make)`.
+//!
 //! # Fixture
 //!
 //! A fixture owns the driver and adds setup and shutdown. Add the `fixture`

@@ -65,6 +65,21 @@ The spec needs the behaviours, not the type identity. The business interface sta
 Do not put test-only operations in the business interface. Database inspection and failure injection are
 protocol or fixture concerns, not production behaviours.
 
+## Where the code lives
+
+The service trait, the domain types, and the production implementation live in `src/`.
+The spec, the protocol trait, the protocol driver, the DSL, and the test values live in `tests/`.
+
+```text
+src/
+└── counter.rs          # Counter, MemoryCounter, domain types
+tests/
+└── counter_spec.rs     # CounterSpec, CounterProtocol, HttpCounterDriver, DSL
+```
+
+`src/` never holds `#[scenario]`, `#[specification]`, a protocol driver, a protocol trait, a DSL, or test values.
+`tests/` uses the service trait from `src/`.
+
 ## Plain protocol driver
 
 A plain specification owns its protocol driver. The generated test builds a fresh protocol driver

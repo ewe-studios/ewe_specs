@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs_macros-v0.1.0...ewe_specs_macros-v0.4.0) - 2026-12-04
+
+### Breaking
+
+- rename `#[when]` to `#[scenario]`.
+- allow a concrete plain specification.
+
+### Documentation
+
+- explain the protocol driver.
+
 ## [0.1.0](https://github.com/ewe-studios/ewe_specs/releases/tag/ewe_specs_macros-v0.1.0) - 2026-12-03
 
 ### Added

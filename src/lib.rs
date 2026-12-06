@@ -80,6 +80,13 @@
 //! the scenario and `shutdown` after it. `shutdown` also runs when the
 //! scenario panics.
 //!
+//! # Test values
+//!
+//! [`Alias`] gives each test case its own values. Create one alias for each
+//! role in the scenario DSL. The alias gives a unique name, an email address,
+//! the correct secret, and an incorrect secret. Do not share writable data
+//! between tests. Do not clean up after a test; use a fresh alias.
+//!
 //! # Async scenarios
 //!
 //! A scenario can be `async`. It then needs a runtime test attribute from the
@@ -97,6 +104,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
+mod alias;
+
+pub use alias::Alias;
 pub use ewe_specs_macros::{scenario, specification};
 
 /// A test fixture that owns a protocol driver.
@@ -171,5 +181,5 @@ impl<Fut: Future> Future for CatchUnwind<Fut> {
 
 /// The imports that a specification needs.
 pub mod prelude {
-    pub use crate::{Fixture, scenario, specification};
+    pub use crate::{Alias, Fixture, scenario, specification};
 }

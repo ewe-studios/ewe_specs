@@ -77,8 +77,26 @@ tests/
 └── counter_spec.rs     # CounterSpec, CounterProtocol, HttpCounterDriver, DSL
 ```
 
-`src/` never holds `#[scenario]`, `#[specification]`, a protocol driver, a protocol trait, a DSL, or test values.
+`src/` never holds `#[scenario]`, `#[specification]`, a protocol driver, a protocol trait, a DSL, or test values for the system under test.
 `tests/` uses the service trait from `src/`.
+
+## Test values
+
+`Alias` gives each test case its own values. Create one alias for each role in the DSL.
+The alias gives a name, an email address, the correct secret, and an incorrect secret.
+
+```rust
+use ewe_specs::Alias;
+
+let alias = Alias::new("owner");
+let address = alias.email("example.test");
+let secret = alias.secret();
+let wrong_secret = alias.wrong_secret();
+```
+
+Each call to `Alias::new` returns a new suffix, so two test cases never collide.
+The suffix is unique inside the process. For separate worker processes, add the process identifier to the role name.
+Do not clean up after a test; use a fresh alias.
 
 ## Plain protocol driver
 

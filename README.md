@@ -84,19 +84,53 @@ tests/
 
 `Alias` gives each test case its own values. Create one alias for each role in the DSL.
 The alias gives a name, an email address, the correct secret, and an incorrect secret.
+Each call to `Alias::new` returns a new suffix.
+
+The DSL makes the alias once. The scenario names the role. The DSL maps the role to the value.
 
 ```rust
 use ewe_specs::Alias;
 
-let alias = Alias::new("owner");
-let address = alias.email("example.test");
-let secret = alias.secret();
-let wrong_secret = alias.wrong_secret();
+pub trait SignUp {
+    fn register(&mut self, address: String, secret: String);
+}
+
+pub struct SignUpDsl<'a, D> {
+    protocol_driver: &'a mut D,
+    alias: Alias,
+    correct_secret: String,
+    incorrect_secret: String,
+}
+
+impl<'a, D: SignUp> SignUpDsl<'a, D> {
+    pub fn new(protocol_driver: &'a mut D) -> Self {
+        let alias = Alias::new("person");
+        Self {
+            protocol_driver,
+            correct_secret: alias.secret(),
+            incorrect_secret: alias.wrong_secret(),
+            alias,
+        }
+    }
+
+    pub fn given_i_register(&mut self) {
+        self.protocol_driver.register(
+            self.alias.email("example.test"),
+            self.correct_secret.clone(),
+        );
+    }
+
+    pub fn when_i_register_with_an_incorrect_secret(&mut self) {
+        self.protocol_driver.register(
+            self.alias.email("second.example.test"),
+            self.incorrect_secret.clone(),
+        );
+    }
+}
 ```
 
-Each call to `Alias::new` returns a new suffix, so two test cases never collide.
-The suffix is unique inside the process. For separate worker processes, add the process identifier to the role name.
 Do not clean up after a test; use a fresh alias.
+The suffix is unique inside the process. For separate worker processes, add the process identifier to the role name.
 
 ## Plain protocol driver
 

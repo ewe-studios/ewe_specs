@@ -16,9 +16,9 @@ mod specification;
 ///
 /// The macro adds a `run` method to the impl and defines a test macro. The
 /// `tests = <name>` option names the test macro. Add `fixture` for a fixture
-/// with synchronous setup and shutdown. Add `async_fixture` for an async
-/// fixture. In `async_fixture` mode, each scenario must be async and have a
-/// runtime test attribute.
+/// with synchronous setup, preparation, and shutdown. Add `async_fixture` for
+/// an async fixture. In `async_fixture` mode, each scenario must be async and
+/// have a runtime test attribute.
 ///
 /// Plain mode:
 ///

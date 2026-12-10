@@ -170,18 +170,21 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                     pub(crate) async fn #ident() {
                         let mut fixture = <$fixture as Fixture>::setup();
 
-                        let outcome = {
-                            let mut spec = #spec_ident::new(&mut fixture);
-                            <$fixture as Fixture>::__catch_unwind(async move {
+                        let outcome = <$fixture as Fixture>::__catch_unwind(async {
+                            let preparation = <$fixture as Fixture>::prepare(&mut fixture);
+                            if preparation.is_ok() {
+                                let mut spec = #spec_ident::new(&mut fixture);
                                 spec.#ident().await;
-                            })
-                            .await
-                        };
+                            }
+                            preparation
+                        }).await;
 
                         fixture.shutdown();
 
-                        if let Err(payload) = outcome {
-                            resume_unwind(payload);
+                        match outcome {
+                            Ok(Ok(())) => {}
+                            Ok(Err(error)) => panic!("fixture preparation failed: {error}"),
+                            Err(payload) => resume_unwind(payload),
                         }
                     }
                 }
@@ -204,17 +207,21 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                 pub(crate) fn #ident() {
                     let mut fixture = <$fixture as Fixture>::setup();
 
-                    let outcome = {
-                        let mut spec = #spec_ident::new(&mut fixture);
-                        catch_unwind(AssertUnwindSafe(|| {
+                    let outcome = catch_unwind(AssertUnwindSafe(|| {
+                        let preparation = <$fixture as Fixture>::prepare(&mut fixture);
+                        if preparation.is_ok() {
+                            let mut spec = #spec_ident::new(&mut fixture);
                             spec.#ident();
-                        }))
-                    };
+                        }
+                        preparation
+                    }));
 
                     fixture.shutdown();
 
-                    if let Err(payload) = outcome {
-                        resume_unwind(payload);
+                    match outcome {
+                        Ok(Ok(())) => {}
+                        Ok(Err(error)) => panic!("fixture preparation failed: {error}"),
+                        Err(payload) => resume_unwind(payload),
                     }
                 }
             }

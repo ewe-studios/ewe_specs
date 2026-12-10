@@ -76,9 +76,9 @@
 //! # Fixture
 //!
 //! A fixture owns the protocol driver and adds setup and shutdown. Add the `fixture`
-//! option and implement [`Fixture`]. The generated test calls `setup` before
-//! the scenario and `shutdown` after it. `shutdown` also runs when the
-//! scenario panics.
+//! option and implement [`Fixture`]. The generated test calls `setup` and
+//! `prepare` before the scenario. It calls `shutdown` after a preparation
+//! error, a panic in preparation or the scenario, or a completed scenario.
 //!
 //! # Test values
 //!
@@ -118,9 +118,8 @@ pub use ewe_specs_macros::{scenario, specification};
 /// The protocol driver is the adapter that drives the system under test. It is
 /// not necessarily the business interface.
 ///
-/// The generated fixture test calls [`Fixture::setup`] before the scenario and
-/// [`Fixture::shutdown`] after it. `shutdown` also runs when the scenario
-/// panics.
+/// The generated fixture test calls [`Fixture::setup`] and [`Fixture::prepare`]
+/// before it creates the specification. This applies to sync and async scenarios.
 pub trait Fixture {
     /// The protocol driver that the scenarios use.
     type ProtocolDriver;
@@ -128,19 +127,27 @@ pub trait Fixture {
     /// Builds the fixture and its protocol driver.
     fn setup() -> Self;
 
+    /// Prepares the fixture before the scenario. The default succeeds.
+    ///
+    /// If preparation fails, the test shuts down the fixture and reports the
+    /// error without running the scenario.
+    fn prepare(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        Ok(())
+    }
+
     /// Returns the protocol driver for a scenario.
     fn protocol_driver(&mut self) -> &mut Self::ProtocolDriver;
 
     /// Releases the fixture.
     ///
-    /// The generated test calls this method after the scenario, also when the
-    /// scenario panics.
+    /// The generated test calls this method after preparation fails or the scenario finishes.
+    /// It also calls this method if preparation or the scenario panics.
     fn shutdown(self);
 
     /// Runs `future` and catches a panic raised while it is polled.
     ///
-    /// The generated fixture tests use this method to run `shutdown` when an
-    /// async scenario panics. Do not call it from your own code.
+    /// The generated fixture tests use this method to run `shutdown` when
+    /// preparation or an async scenario panics.
     #[doc(hidden)]
     fn __catch_unwind<Fut>(future: Fut) -> CatchUnwind<Fut>
     where

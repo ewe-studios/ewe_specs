@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs-v0.4.1...ewe_specs-v0.4.2) - 2026-12-10
+
+### Other
+
+- Add async specification fixtures
+
 ## [0.4.1](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs-v0.4.0...ewe_specs-v0.4.1) - 2026-12-06
 
 ### Added

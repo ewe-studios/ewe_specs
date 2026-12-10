@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ewe_specs"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "ewe_specs_macros",
  "tokio",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "ewe_specs_macros"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "proc-macro2",
  "quote",

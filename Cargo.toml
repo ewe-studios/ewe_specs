@@ -11,11 +11,11 @@ repository = "https://github.com/ewe-studios/ewe_specs"
 homepage = "https://github.com/ewe-studios/ewe_specs"
 
 [workspace.dependencies]
-ewe_specs_macros = { path = "ewe_specs_macros", version = "0.4.0" }
+ewe_specs_macros = { path = "ewe_specs_macros", version = "0.4.1" }
 
 [package]
 name = "ewe_specs"
-version = "0.4.0"
+version = "0.4.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

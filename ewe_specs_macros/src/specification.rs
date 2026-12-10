@@ -145,12 +145,12 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                         let mut fixture = <$fixture as AsyncFixture>::setup().await;
 
                         let outcome = <$fixture as AsyncFixture>::__catch_unwind(async {
-                            if let Err(error) = <$fixture as AsyncFixture>::prepare(&mut fixture).await {
-                                return Err(error);
+                            let preparation = <$fixture as AsyncFixture>::prepare(&mut fixture).await;
+                            if preparation.is_ok() {
+                                let mut spec = #spec_ident::new(&mut fixture);
+                                spec.#ident().await;
                             }
-                            let mut spec = #spec_ident::new(&mut fixture);
-                            spec.#ident().await;
-                            Ok(())
+                            preparation
                         }).await;
 
                         <$fixture as AsyncFixture>::shutdown(fixture).await;

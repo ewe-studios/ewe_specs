@@ -318,62 +318,66 @@ the test double. The test macro supplies the concrete implementation.
 
 ## Fixture
 
-A `Fixture` owns the protocol driver and uses synchronous `setup` and `shutdown`.
-Add `fixture` to the specification attribute. The generated test calls `shutdown`
-after a sync or async scenario, including when it panics.
+A `Fixture` owns the protocol driver. Add `fixture` to the specification attribute.
+The generated test calls synchronous `setup`, then `prepare`, before it creates the specification.
+It runs the sync or async scenario and calls synchronous `shutdown`.
+`prepare` returns `Result<(), Box<dyn std::error::Error + Send + Sync>>` and defaults to `Ok(())`.
+Override `prepare` to set up the existing fixture for the scenario.
 
-For setup or shutdown that needs to await work, use [Async fixture](#async-fixture).
+If `prepare` returns an error, the test skips specification construction and the scenario.
+It calls `shutdown` once and reports the preparation error.
+After a preparation or scenario panic, the test calls `shutdown` before resuming the panic.
+
+For setup, preparation, or shutdown that needs to await work, use [Async fixture](#async-fixture).
+
+This example uses both kinds of scenario. Add Tokio with `cargo add --dev tokio --features macros,rt`.
 
 ```rust
-use ewe_specs::{Fixture, specification, scenario};
+use ewe_specs::{Fixture, scenario, specification};
 
-pub struct HttpFixture {
-    protocol_driver: HttpCounter,
-}
+struct CounterFixture(u32);
 
-impl Fixture for HttpFixture {
-    type ProtocolDriver = HttpCounter;
+impl Fixture for CounterFixture {
+    type ProtocolDriver = u32;
 
     fn setup() -> Self {
-        Self {
-            protocol_driver: HttpCounter::new("http://localhost:8080"),
-        }
+        Self(0)
     }
 
-    fn protocol_driver(&mut self) -> &mut Self::ProtocolDriver {
-        &mut self.protocol_driver
+    fn prepare(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.0 = 1;
+        Ok(())
     }
 
-    fn shutdown(self) {
-        self.protocol_driver.close();
+    fn protocol_driver(&mut self) -> &mut u32 {
+        &mut self.0
     }
+
+    fn shutdown(self) {}
 }
 
-pub struct CounterSpec<'a, F: Fixture> {
-    fixture: &'a mut F,
-}
+struct CounterSpec<'a, F>(&'a mut F);
 
 #[specification(tests = fixture_counter_tests, fixture)]
-impl<'a, F> CounterSpec<'a, F>
-where
-    F: Fixture,
-    F::ProtocolDriver: Counter,
-{
-    pub fn new(fixture: &'a mut F) -> Self {
-        Self { fixture }
-    }
-
-    fn protocol_driver(&mut self) -> &mut F::ProtocolDriver {
-        self.fixture.protocol_driver()
+impl<'a, F: Fixture<ProtocolDriver = u32>> CounterSpec<'a, F> {
+    fn new(fixture: &'a mut F) -> Self {
+        Self(fixture)
     }
 
     #[scenario]
-    pub fn starts_at_zero(&mut self) {
-        assert_eq!(self.protocol_driver().value(), 0);
+    fn starts_at_one(&mut self) {
+        assert_eq!(*self.0.protocol_driver(), 1);
+    }
+
+    #[scenario]
+    #[tokio::test]
+    async fn reads_prepared_value_after_yield(&mut self) {
+        tokio::task::yield_now().await;
+        assert_eq!(*self.0.protocol_driver(), 1);
     }
 }
 
-fixture_counter_tests!(http, HttpFixture);
+fixture_counter_tests!(memory, CounterFixture);
 ```
 
 ## Async scenarios
@@ -511,7 +515,7 @@ The first argument names the generated test module. Each test keeps its scenario
 | --- | --- |
 | Plain, generic protocol driver | `counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());` |
 | Plain, concrete protocol driver | `ownership_spec_tests!(acme, AcmeDriver::new());` |
-| `fixture` | `fixture_counter_tests!(http, HttpFixture);` |
+| `fixture` | `fixture_counter_tests!(memory, CounterFixture);` |
 | `async_fixture` | `async_counter_tests!(counter, CounterFixture);` |
 
 Call the same macro with a different module name for each additional protocol driver or fixture.

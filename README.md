@@ -415,6 +415,59 @@ you need it.
 When at least one scenario is `async`, the generated `run` method is `async` as
 well.
 
+## Async fixture
+
+Add `async_fixture` to run `AsyncFixture::setup`, `prepare`, the scenario, and
+`shutdown` on the scenario's runtime. Each scenario needs an async method and a
+runtime test attribute. The generated test uses the same fixture for every step.
+
+`prepare` defaults to success. If it returns an error, the test skips the
+scenario, awaits `shutdown`, and reports the error. If preparation or the
+scenario panics, the test awaits `shutdown` before resuming the panic.
+
+```rust
+use ewe_specs::{AsyncFixture, scenario, specification};
+
+struct CounterFixture(u32);
+
+impl AsyncFixture for CounterFixture {
+    type ProtocolDriver = u32;
+
+    async fn setup() -> Self {
+        Self(0)
+    }
+
+    async fn prepare(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        tokio::task::yield_now().await;
+        self.0 = 1;
+        Ok(())
+    }
+
+    fn protocol_driver(&mut self) -> &mut u32 {
+        &mut self.0
+    }
+
+    async fn shutdown(self) {}
+}
+
+struct CounterSpec<'a, F>(&'a mut F);
+
+#[specification(tests = async_counter_tests, async_fixture)]
+impl<'a, F: AsyncFixture<ProtocolDriver = u32>> CounterSpec<'a, F> {
+    fn new(fixture: &'a mut F) -> Self {
+        Self(fixture)
+    }
+
+    #[scenario]
+    #[tokio::test]
+    async fn starts_at_one(&mut self) {
+        assert_eq!(*self.0.protocol_driver(), 1);
+    }
+}
+
+async_counter_tests!(counter, CounterFixture);
+```
+
 ## How it works
 
 For a plain specification, `#[specification(tests = counter_spec_tests)]` adds:

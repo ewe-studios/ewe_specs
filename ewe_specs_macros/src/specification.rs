@@ -48,6 +48,12 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
 
         match item {
             ImplItem::Fn(method) if marked => {
+                if options.mode == Mode::AsyncFixture && method.sig.asyncness.is_none() {
+                    return Err(Error::new(
+                        method.sig.ident.span(),
+                        "`async_fixture` requires an async scenario with a runtime test attribute",
+                    ));
+                }
                 let runtime = take_runtime_test_attribute(method)?;
                 validate_scenario(method)?;
                 scenarios.push(Scenario::new(method, runtime));
@@ -74,7 +80,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
         ));
     }
 
-    if !options.fixture {
+    if options.mode == Mode::Plain {
         validate_plain_generics(&impl_block.generics)?;
     }
 
@@ -130,7 +136,33 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                 .as_ref()
                 .expect("an async scenario has a runtime attribute");
 
-            if options.fixture {
+            if options.mode == Mode::AsyncFixture {
+                quote! {
+                    #(#docs)*
+                    #(#cfgs)*
+                    #runtime
+                    pub(crate) async fn #ident() {
+                        let mut fixture = <$fixture as AsyncFixture>::setup().await;
+
+                        let outcome = <$fixture as AsyncFixture>::__catch_unwind(async {
+                            if let Err(error) = <$fixture as AsyncFixture>::prepare(&mut fixture).await {
+                                return Err(error);
+                            }
+                            let mut spec = #spec_ident::new(&mut fixture);
+                            spec.#ident().await;
+                            Ok(())
+                        }).await;
+
+                        <$fixture as AsyncFixture>::shutdown(fixture).await;
+
+                        match outcome {
+                            Ok(Ok(())) => {}
+                            Ok(Err(error)) => panic!("fixture preparation failed: {error}"),
+                            Err(payload) => ::std::panic::resume_unwind(payload),
+                        }
+                    }
+                }
+            } else if options.mode == Mode::Fixture {
                 quote! {
                     #(#docs)*
                     #(#cfgs)*
@@ -164,7 +196,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
                     }
                 }
             }
-        } else if options.fixture {
+        } else if options.mode == Mode::Fixture {
             quote! {
                 #(#docs)*
                 #(#cfgs)*
@@ -199,7 +231,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
         }
     });
 
-    let macro_body = if options.fixture {
+    let macro_body = if options.mode != Mode::Plain {
         quote! {
             ($module:ident, $fixture:ty $(,)?) => {
                 mod $module {
@@ -263,13 +295,20 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> Result<TokenStream
 
 struct Options {
     tests: syn::Ident,
-    fixture: bool,
+    mode: Mode,
+}
+
+#[derive(PartialEq, Eq)]
+enum Mode {
+    Plain,
+    Fixture,
+    AsyncFixture,
 }
 
 impl Options {
     fn parse(attr: TokenStream) -> Result<Self> {
         let mut tests: Option<syn::Ident> = None;
-        let mut fixture = false;
+        let mut mode = Mode::Plain;
 
         let parser = syn::meta::parser(|meta: syn::meta::ParseNestedMeta| {
             if meta.path.is_ident("tests") {
@@ -279,15 +318,30 @@ impl Options {
 
                 tests = Some(meta.value()?.parse()?);
                 Ok(())
-            } else if meta.path.is_ident("fixture") {
-                if fixture {
-                    return Err(meta.error("`fixture` is given more than once"));
+            } else if meta.path.is_ident("fixture") || meta.path.is_ident("async_fixture") {
+                let requested = if meta.path.is_ident("fixture") {
+                    Mode::Fixture
+                } else {
+                    Mode::AsyncFixture
+                };
+
+                if mode == requested {
+                    return Err(meta.error(if requested == Mode::Fixture {
+                        "`fixture` is given more than once"
+                    } else {
+                        "`async_fixture` is given more than once"
+                    }));
+                }
+                if mode != Mode::Plain {
+                    return Err(meta.error("`fixture` and `async_fixture` are mutually exclusive"));
                 }
 
-                fixture = true;
+                mode = requested;
                 Ok(())
             } else {
-                Err(meta.error("unknown option; expected `tests = <name>` and optional `fixture`"))
+                Err(meta.error(
+                    "unknown option; expected `tests = <name>` and optional `fixture` or `async_fixture`",
+                ))
             }
         });
 
@@ -300,7 +354,7 @@ impl Options {
             )
         })?;
 
-        Ok(Self { tests, fixture })
+        Ok(Self { tests, mode })
     }
 }
 

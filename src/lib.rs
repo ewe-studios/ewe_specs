@@ -95,6 +95,9 @@
 //! macro moves the attribute to the generated test and does not add `#[test]`.
 //! The runtime of the attribute runs the test. When any scenario is `async`,
 //! `run` is `async` too.
+//!
+//! Add `async_fixture` and implement [`AsyncFixture`] to run fixture setup,
+//! preparation, the scenario, and shutdown on the same runtime.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -148,10 +151,47 @@ pub trait Fixture {
     }
 }
 
+/// A test fixture with an async lifecycle and a protocol driver.
+///
+/// Use `async_fixture` in `#[specification]`. Each scenario must be async and
+/// have a runtime test attribute. The test uses one fixture on that runtime.
+#[allow(async_fn_in_trait)]
+pub trait AsyncFixture {
+    /// The protocol driver that the scenarios use.
+    type ProtocolDriver;
+
+    /// Builds the fixture and its protocol driver.
+    async fn setup() -> Self;
+
+    /// Prepares the fixture before the scenario. The default succeeds.
+    ///
+    /// If preparation fails, the test shuts down the fixture and reports the
+    /// error without running the scenario.
+    async fn prepare(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        Ok(())
+    }
+
+    /// Returns the protocol driver for a scenario.
+    fn protocol_driver(&mut self) -> &mut Self::ProtocolDriver;
+
+    /// Releases the fixture after preparation fails or the scenario finishes.
+    ///
+    /// The test also calls this method if preparation or the scenario panics.
+    async fn shutdown(self);
+
+    /// Wraps the future so a generated test can shut down after a panic.
+    #[doc(hidden)]
+    fn __catch_unwind<Fut: Future>(future: Fut) -> CatchUnwind<Fut>
+    where
+        Self: Sized,
+    {
+        CatchUnwind::new(future)
+    }
+}
+
 /// A future that catches a panic raised while the inner future is polled.
 ///
-/// The generated fixture tests use this type to run `shutdown` when an async
-/// scenario panics. Do not use it in your own code.
+/// Generated fixture tests use this type to run `shutdown` after a panic.
 #[doc(hidden)]
 pub struct CatchUnwind<Fut> {
     future: Pin<Box<Fut>>,
@@ -182,5 +222,5 @@ impl<Fut: Future> Future for CatchUnwind<Fut> {
 
 /// The imports that a specification needs.
 pub mod prelude {
-    pub use crate::{Alias, CachedAlias, Fixture, scenario, specification};
+    pub use crate::{Alias, AsyncFixture, CachedAlias, Fixture, scenario, specification};
 }

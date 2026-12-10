@@ -15,8 +15,10 @@ mod specification;
 /// Marks an inherent impl as a specification.
 ///
 /// The macro adds a `run` method to the impl and defines a test macro. The
-/// `tests = <name>` option names the test macro. Add `fixture` for fixture
-/// mode.
+/// `tests = <name>` option names the test macro. Add `fixture` for a fixture
+/// with synchronous setup and shutdown. Add `async_fixture` for an async
+/// fixture. In `async_fixture` mode, each scenario must be async and have a
+/// runtime test attribute.
 ///
 /// Plain mode:
 ///
@@ -64,6 +66,31 @@ mod specification;
 /// #[tokio::test]
 /// pub async fn starts_at_zero(&mut self) {
 ///     // ...
+/// }
+/// ```
+///
+/// Select one fixture mode.
+///
+/// ```compile_fail
+/// use ewe_specs_macros::specification;
+///
+/// struct Spec;
+///
+/// #[specification(tests = spec_tests, fixture, async_fixture)]
+/// impl Spec {}
+/// ```
+///
+/// Use an async method for each scenario in `async_fixture` mode.
+///
+/// ```compile_fail
+/// use ewe_specs_macros::{scenario, specification};
+///
+/// struct Spec;
+///
+/// #[specification(tests = spec_tests, async_fixture)]
+/// impl Spec {
+///     #[scenario]
+///     fn starts_at_zero(&mut self) {}
 /// }
 /// ```
 #[proc_macro_attribute]

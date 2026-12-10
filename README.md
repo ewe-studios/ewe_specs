@@ -7,10 +7,11 @@
 
 A small specification-by-example test framework for Rust.
 
-Write each scenario as a method on a specification struct. The `#[specification]`
-attribute gives the struct a `run` method and defines a macro. That macro turns
-each scenario into one Rust test. `cargo test` runs one case for every scenario,
-for every protocol driver or fixture.
+Mark each scenario method with `#[scenario]`. Put `#[specification(tests = counter_tests)]`
+on the implementation to add a `run` method and define the `counter_tests!` macro.
+Each call to that macro registers one Rust test per scenario for a protocol driver or fixture.
+
+See [Test macro names](#test-macro-names) for the call forms or go to [Async fixture](#async-fixture).
 
 ## Install
 
@@ -317,9 +318,11 @@ the test double. The test macro supplies the concrete implementation.
 
 ## Fixture
 
-A fixture owns the protocol driver and adds setup and shutdown. The generated test calls
-`setup` before the scenario and `shutdown` after it. `shutdown` also runs when
-the scenario panics, for sync and async scenarios.
+A `Fixture` owns the protocol driver and uses synchronous `setup` and `shutdown`.
+Add `fixture` to the specification attribute. The generated test calls `shutdown`
+after a sync or async scenario, including when it panics.
+
+For setup or shutdown that needs to await work, use [Async fixture](#async-fixture).
 
 ```rust
 use ewe_specs::{Fixture, specification, scenario};
@@ -406,24 +409,26 @@ where
 counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());
 ```
 
-The supported attributes are in `RUNTIME_TEST_ATTRIBUTES` in
-`ewe_specs_macros/src/specification.rs`. The list starts with `tokio::test`,
+The [macro parser](ewe_specs_macros/src/specification.rs) accepts `tokio::test`,
 `valtron::test`, `async_std::test`, `actix_rt::test`, `actix_web::test`,
-`monoio::test` and `glommio::test`. Add the path of another runtime there when
-you need it.
+`monoio::test`, and `glommio::test`.
 
 When at least one scenario is `async`, the generated `run` method is `async` as
 well.
 
 ## Async fixture
 
-Add `async_fixture` to run `AsyncFixture::setup`, `prepare`, the scenario, and
-`shutdown` on the scenario's runtime. Each scenario needs an async method and a
-runtime test attribute. The generated test uses the same fixture for every step.
+Use `#[specification(tests = async_counter_tests, async_fixture)]` to define
+`async_counter_tests!` for an `AsyncFixture`. Mark each async method with `#[scenario]`
+and exactly one [runtime test attribute](#async-scenarios), such as `#[tokio::test]`.
+The macro moves the runtime attribute to the generated test. The test uses that
+runtime and one fixture for `setup`, `prepare`, the scenario, and `shutdown`.
 
 `prepare` defaults to success. If it returns an error, the test skips the
 scenario, awaits `shutdown`, and reports the error. If preparation or the
 scenario panics, the test awaits `shutdown` before resuming the panic.
+
+For this example, add Tokio with `cargo add --dev tokio --features macros,rt`.
 
 ```rust
 use ewe_specs::{AsyncFixture, scenario, specification};
@@ -468,6 +473,10 @@ impl<'a, F: AsyncFixture<ProtocolDriver = u32>> CounterSpec<'a, F> {
 async_counter_tests!(counter, CounterFixture);
 ```
 
+Call `async_counter_tests!(counter, CounterFixture)` after the implementation in the same module.
+`counter` names the generated test module and `CounterFixture` is the fixture type.
+Run the generated test with `cargo test counter::starts_at_one`.
+
 ## How it works
 
 For a plain specification, `#[specification(tests = counter_spec_tests)]` adds:
@@ -485,12 +494,27 @@ where
 }
 ```
 
-It also defines `counter_spec_tests!`. Each invocation creates a module with one
-`#[test]` for each scenario. The test builds a fresh protocol driver, then calls the
-scenario.
+It also defines `counter_spec_tests!`. Each invocation creates a module. For the
+synchronous scenarios shown here, the module contains a `#[test]` for each method.
+Each test builds a fresh protocol driver and calls its scenario.
 
 `#[scenario]` marks a scenario. It has no effect on its own. `#[specification]`
 reads it to find the scenarios.
+
+### Test macro names
+
+Choose a Rust identifier for `tests = ...`. Names such as `counter_spec_tests`
+use the optional `_tests` suffix. The name selects the macro you call.
+The first argument names the generated test module. Each test keeps its scenario method name.
+
+| Specification mode | Example call |
+| --- | --- |
+| Plain, generic protocol driver | `counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());` |
+| Plain, concrete protocol driver | `ownership_spec_tests!(acme, AcmeDriver::new());` |
+| `fixture` | `fixture_counter_tests!(http, HttpFixture);` |
+| `async_fixture` | `async_counter_tests!(counter, CounterFixture);` |
+
+Call the same macro with a different module name for each additional protocol driver or fixture.
 
 ## Rules and limits
 
@@ -502,14 +526,13 @@ reads it to find the scenarios.
   list. A sync scenario cannot have one. The macro does not add `#[test]` to an
   async test.
 - `run` is `async` when at least one scenario is `async`.
-- Plain mode needs exactly one generic type parameter: the protocol driver. It does not
-  accept lifetime parameters. Use fixture mode when the specification borrows
-  its state.
+- Plain mode accepts a concrete type or one type parameter for the protocol driver.
+  Choose `fixture` or `async_fixture` for a specification that borrows its fixture.
+- Choose one fixture mode per specification. `async_fixture` requires every scenario to be async.
 - Invoke the generated test macro in the same module as the specification and
   after the impl. The macro is defined where `#[specification]` expands.
-- The protocol driver argument to the test macro must be a type. The constructor
-  argument must be an expression that works at module scope, such as
-  `ProtocolDriver::new()`.
+- In plain mode, the constructor argument is an expression such as `ProtocolDriver::new()`.
+  The generic call also takes a protocol driver type. Fixture calls take a fixture type.
 - A `#[cfg]` on a scenario follows the scenario into the generated test and
   `run`. Put a `#[cfg]` that covers the whole specification above
   `#[specification]`.

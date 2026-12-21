@@ -11,7 +11,6 @@ repository = "https://github.com/ewe-studios/ewe_specs"
 homepage = "https://github.com/ewe-studios/ewe_specs"
 
 [workspace.dependencies]
-getrandom = { version = "0.4.4", features = ["sys_rng"] }
 ewe_specs_macros = { path = "ewe_specs_macros", version = "0.4.2" }
 
 [package]
@@ -36,11 +35,11 @@ get_random_rng = ["dep:getrandom"]
 
 [dependencies]
 rand_core = { version = "0.10.1", default-features = false }
-getrandom = { workspace = true, optional = true }
+getrandom = { version = "0.4.4", optional = true, features = ["sys_rng"] }
 ewe_specs_macros = { workspace = true }
 
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-getrandom = { workspace = true, optional = true, features = ["wasm_js"] }
+getrandom = { version = "0.4.4", optional = true, features = ["wasm_js"] }
 
 [dev-dependencies]
 rand_chacha = "0.10.1"

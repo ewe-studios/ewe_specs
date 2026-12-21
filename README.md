@@ -415,10 +415,36 @@ counter_spec_tests!(memory, MemoryCounter, MemoryCounter::new());
 
 The [macro parser](ewe_specs_macros/src/specification.rs) accepts `tokio::test`,
 `valtron::test`, `async_std::test`, `actix_rt::test`, `actix_web::test`,
-`monoio::test`, and `glommio::test`.
+`monoio::test`, `glommio::test`, and `smol_potat::test`.
 
 When at least one scenario is `async`, the generated `run` method is `async` as
 well.
+
+### Use Smol
+
+Add Smol's test attribute to your project's development dependencies.
+
+```sh
+cargo add --dev smol-potat@1.1.2
+```
+
+The test attribute needs no additional feature. If a test calls Smol's API,
+also run `cargo add --dev smol@2.0.2`.
+
+Choose Smol explicitly for each asynchronous scenario. For example, use this
+method in the counter specification above.
+
+```rust
+#[scenario]
+#[smol_potat::test]
+pub async fn increments_when_asked(&mut self) {
+    self.protocol_driver.increment().await;
+    assert_eq!(self.protocol_driver.value().await, 1);
+}
+```
+
+The generated test uses the runtime selected by that attribute.
+The attribute also works with synchronous fixtures and `async_fixture` specifications.
 
 ## Async fixture
 

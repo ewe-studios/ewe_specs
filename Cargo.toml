@@ -33,6 +33,8 @@ exclude = ["/.github", "/release-plz.toml", "/rust-toolchain.toml"]
 ewe_specs_macros = { workspace = true }
 
 [dev-dependencies]
+smol = "2.0.2"
+smol-potat = "1.1.2"
 tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints.rust]

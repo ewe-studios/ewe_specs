@@ -91,8 +91,10 @@
 //! # Async scenarios
 //!
 //! A scenario can be `async`. It then needs a runtime test attribute from the
-//! macro's supported list, such as `#[tokio::test]` or `#[valtron::test]`. The
-//! macro moves the attribute to the generated test and does not add `#[test]`.
+//! macro's supported list, such as `#[valtron::test]` or `#[smol_potat::test]`.
+//! Add the runtime test attribute crate to your development dependencies.
+//! For Smol, run `cargo add --dev smol-potat@1.1.2`.
+//! The macro moves the attribute to the generated test and does not add `#[test]`.
 //! The runtime of the attribute runs the test. When any scenario is `async`,
 //! `run` is `async` too.
 //!

@@ -83,9 +83,56 @@ tests/
 
 ## Test values
 
+### Migrate from version 0.4.2
+
+The default configuration now requires an explicit random number generator.
+Use [a caller-supplied source](#choose-an-alias-generator) to avoid the optional `getrandom` dependency.
+
+### Choose an alias generator
+
+`AliasGenerator` owns its random number generator and counter. Clones share one sequence.
+Independent generators have independent counters. No test changes a global counter.
+`AliasGenerator::with_rng` accepts any `rand_core` 0.10 `TryRng` source.
+An allocation fails explicitly if the source fails or the counter reaches its limit.
+
+The default configuration has no `getrandom` dependency. Supply a generator instance directly.
+For example, a project that already uses `foundation_compact` can supply its own source.
+
+```rust
+use ewe_specs::{AliasGenerator, CachedAlias};
+use foundation_compact::rng::SysRng;
+
+let generator = AliasGenerator::with_rng(SysRng);
+let aliases = CachedAlias::with_generator(generator);
+let owner = aliases.email("owner", "example.test");
+```
+
+For replay, supply a seeded generator. This example uses `rand_chacha` 0.10.
+
+```rust
+use ewe_specs::AliasGenerator;
+use rand_chacha::{ChaCha8Rng, rand_core::SeedableRng};
+
+let replay = || AliasGenerator::with_rng(ChaCha8Rng::seed_from_u64(42));
+assert_eq!(replay().alias("owner"), replay().alias("owner"));
+```
+
+Replay requires the same generator algorithm, seed and call order.
+Two tests with the same seed can produce identical identities. Isolate their external data.
+Use independent generators for concurrent tests when the allocation order matters.
+
+### Enable system randomness
+
+To keep `Alias::new`, `CachedAlias::new` or `CachedAlias::default`, add `features = ["get_random_rng"]` to the updated dependency.
+This feature also enables `AliasGenerator::new` and its default constructor.
+The following example uses this feature.
+
 `Alias` gives each test case its own values. Create one alias for each role in the DSL.
 The alias gives a name, an email address, the correct secret, and an incorrect secret.
-Each call to `Alias::new` returns a new suffix.
+Each call to `Alias::new` uses 128 fresh random bits with the optional `get_random_rng` feature.
+Independent processes can still produce the same suffix, although this outcome is very unlikely.
+Keep role names short enough for the email address. The suffix uses at most 50 characters.
+Use the derived secrets only as test data.
 
 The DSL makes the alias once. The scenario names the role. The DSL maps the role to the value.
 
@@ -130,10 +177,11 @@ impl<'a, D: SignUp> SignUpDsl<'a, D> {
 }
 ```
 
-Do not clean up after a test; use a fresh alias.
-The suffix is unique inside the process. For separate worker processes, add the process identifier to the role name.
+Use a fresh alias for each role. Clean up any external resources that the test owns.
 
 ### Cached alias
+
+This example uses `get_random_rng`. With a supplied generator, call `CachedAlias::with_generator(generator)` instead.
 
 `CachedAlias` returns the same value for the same role name. Use one cache for each test case.
 The first call creates the alias. Later calls reuse it. Clone the cache to use it in several places.

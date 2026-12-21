@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Supply a seeded random source through `AliasGenerator::with_rng` for repeatable tests.
+- Use `CachedAlias::with_generator` to keep one identity per role.
+
+### Changed
+
+- Replace the global counter with generator-local state and 128 random bits per allocation.
+- **Breaking change.** Supply a random source by default. Enable `get_random_rng` to retain `Alias::new`, `CachedAlias::new` and `CachedAlias::default`.
+
 ## [0.4.2](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs-v0.4.1...ewe_specs-v0.4.2) - 2026-12-10
 
 ### Other

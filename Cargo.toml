@@ -11,6 +11,7 @@ repository = "https://github.com/ewe-studios/ewe_specs"
 homepage = "https://github.com/ewe-studios/ewe_specs"
 
 [workspace.dependencies]
+getrandom = { version = "0.4.4", features = ["sys_rng"] }
 ewe_specs_macros = { path = "ewe_specs_macros", version = "0.4.2" }
 
 [package]
@@ -29,10 +30,20 @@ categories = ["development-tools::testing"]
 # Repository files that do not belong in the published crate.
 exclude = ["/.github", "/release-plz.toml", "/rust-toolchain.toml"]
 
+[features]
+default = []
+get_random_rng = ["dep:getrandom"]
+
 [dependencies]
+rand_core = { version = "0.10.1", default-features = false }
+getrandom = { workspace = true, optional = true }
 ewe_specs_macros = { workspace = true }
 
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { workspace = true, optional = true, features = ["wasm_js"] }
+
 [dev-dependencies]
+rand_chacha = "0.10.1"
 smol = "2.0.2"
 smol-potat = "1.1.2"
 tokio = { version = "1", features = ["macros", "rt"] }

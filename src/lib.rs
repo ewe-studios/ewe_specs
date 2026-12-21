@@ -83,10 +83,10 @@
 //! # Test values
 //!
 //! [`Alias`] gives each test case its own values. Create one alias for each
-//! role in the scenario DSL. The alias gives a unique name, an email address,
+//! role in the scenario DSL. The alias gives a stable name, an email address,
 //! the correct secret, and an incorrect secret. Use [`CachedAlias`] to reuse
 //! the same alias for the same role name. Do not share writable data
-//! between tests. Do not clean up after a test; use a fresh alias.
+//! between tests. Use [`AliasGenerator`] to supply a seeded source for replay.
 //!
 //! # Async scenarios
 //!
@@ -112,7 +112,7 @@ use std::task::{Context, Poll};
 
 mod alias;
 
-pub use alias::{Alias, CachedAlias};
+pub use alias::{Alias, AliasGenerator, CachedAlias};
 pub use ewe_specs_macros::{scenario, specification};
 
 /// A test fixture that owns a protocol driver.
@@ -231,5 +231,7 @@ impl<Fut: Future> Future for CatchUnwind<Fut> {
 
 /// The imports that a specification needs.
 pub mod prelude {
-    pub use crate::{Alias, AsyncFixture, CachedAlias, Fixture, scenario, specification};
+    pub use crate::{
+        Alias, AliasGenerator, AsyncFixture, CachedAlias, Fixture, scenario, specification,
+    };
 }

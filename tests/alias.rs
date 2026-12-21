@@ -1,7 +1,14 @@
-//! Alias tests: each alias gives unique test values in the run.
+//! Verify identities, cache scope and deterministic replay.
 
-use ewe_specs::{Alias, CachedAlias};
+#[cfg(feature = "get_random_rng")]
+use ewe_specs::Alias;
+use ewe_specs::{AliasGenerator, CachedAlias};
+use rand_chacha::{
+    ChaCha8Rng,
+    rand_core::{SeedableRng, TryRng},
+};
 
+#[cfg(feature = "get_random_rng")]
 #[test]
 fn each_alias_gets_a_new_suffix() {
     let first = Alias::new("owner");
@@ -13,7 +20,7 @@ fn each_alias_gets_a_new_suffix() {
 
 #[test]
 fn each_role_gets_a_clear_value() {
-    let alias = Alias::new("owner");
+    let alias = seeded().alias("owner");
 
     assert!(alias.email("example.test").ends_with("@example.test"));
     assert!(alias.secret().ends_with("-secret"));
@@ -23,7 +30,7 @@ fn each_role_gets_a_clear_value() {
 
 #[test]
 fn alias_name_is_stable() {
-    let alias = Alias::new("owner");
+    let alias = seeded().alias("owner");
 
     assert_eq!(alias.name(), alias.name());
     assert!(alias.name().starts_with("owner-"));
@@ -31,7 +38,7 @@ fn alias_name_is_stable() {
 
 #[test]
 fn cached_alias_returns_the_same_value_for_one_name() {
-    let aliases = CachedAlias::new();
+    let aliases = CachedAlias::with_generator(seeded());
 
     assert_eq!(aliases.alias("owner"), aliases.alias("owner"));
     assert!(aliases.alias("owner").starts_with("owner-"));
@@ -45,7 +52,7 @@ fn cached_alias_returns_the_same_value_for_one_name() {
 
 #[test]
 fn cached_alias_separates_names() {
-    let aliases = CachedAlias::new();
+    let aliases = CachedAlias::with_generator(seeded());
 
     assert_ne!(aliases.alias("first"), aliases.alias("second"));
     assert_ne!(
@@ -57,7 +64,7 @@ fn cached_alias_separates_names() {
 
 #[test]
 fn cloned_caches_share_values() {
-    let aliases = CachedAlias::new();
+    let aliases = CachedAlias::with_generator(seeded());
     let other = aliases.clone();
 
     assert_eq!(aliases.alias("alex"), other.alias("alex"));
@@ -74,7 +81,7 @@ fn cached_alias_is_shared_across_threads() {
     use std::sync::Arc;
     use std::thread;
 
-    let aliases = Arc::new(CachedAlias::new());
+    let aliases = Arc::new(CachedAlias::with_generator(seeded()));
     let mut handles = Vec::new();
 
     for _ in 0..8 {
@@ -90,4 +97,140 @@ fn cached_alias_is_shared_across_threads() {
         .collect();
 
     assert!(values.windows(2).all(|pair| pair[0] == pair[1]));
+}
+
+fn seeded() -> AliasGenerator<ChaCha8Rng> {
+    AliasGenerator::with_rng(ChaCha8Rng::seed_from_u64(42))
+}
+
+#[test]
+fn replay_depends_only_on_the_local_sequence() {
+    let source = seeded();
+    let replay = seeded();
+    let first = source.alias("owner");
+    let second = source.clone().alias("owner");
+    assert_ne!(first, second);
+    assert_eq!(first, replay.alias("owner"));
+    #[cfg(feature = "get_random_rng")]
+    let _ = Alias::new("owner");
+    let _ = seeded().alias("owner");
+    assert_eq!(second, replay.alias("owner"));
+}
+
+#[test]
+fn cache_misses_alone_consume_the_generator() {
+    let source = seeded();
+    let cache = CachedAlias::with_generator(source.clone());
+    let other = CachedAlias::with_generator(source);
+    let replay = seeded();
+    let owner = replay.alias("owner");
+    assert_eq!(cache.alias("owner"), owner.name());
+    assert_eq!(
+        cache.clone().email("owner", "example.test"),
+        owner.email("example.test")
+    );
+    assert_eq!(cache.secret("owner"), owner.secret());
+    assert_eq!(cache.wrong_secret("owner"), owner.wrong_secret());
+    assert_eq!(other.alias("owner"), replay.alias("owner").name());
+    assert_ne!(cache.alias("owner"), other.alias("owner"));
+    for role in ["owner", "second-owner"] {
+        assert!(cache.alias(role).starts_with(&format!("{role}-")));
+        assert!(cache.alias(role).len() <= 64);
+    }
+}
+
+#[test]
+fn concurrent_clones_share_one_sequence() {
+    let generator = seeded();
+    let workers: Vec<_> = (0..8)
+        .map(|_| {
+            let worker = generator.clone();
+            std::thread::spawn(move || worker.alias("owner").name().to_owned())
+        })
+        .collect();
+    let mut actual: Vec<_> = workers.into_iter().map(|w| w.join().unwrap()).collect();
+    let replay = seeded();
+    let mut expected: Vec<_> = (0..8)
+        .map(|_| replay.alias("owner").name().to_owned())
+        .collect();
+    expected.sort();
+    actual.sort();
+    assert_eq!(expected, actual);
+}
+
+#[cfg(feature = "get_random_rng")]
+#[test]
+fn fresh_processes_generate_different_first_aliases() {
+    use std::process::{Command, Stdio};
+    const PROBE: &str = "EWE_SPECS_ALIAS_CHILD";
+    if std::env::var_os(PROBE).is_some() {
+        println!("identity={}", CachedAlias::new().alias("owner"));
+        return;
+    }
+    let spawn = || {
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "fresh_processes_generate_different_first_aliases",
+                "--nocapture",
+            ])
+            .env(PROBE, "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let children = [spawn(), spawn()];
+    let identities = children.map(|child| {
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        let output = String::from_utf8(result.stdout).unwrap();
+        output
+            .lines()
+            .find_map(|line| line.strip_prefix("identity=owner-"))
+            .unwrap()
+            .to_owned()
+    });
+    assert_ne!(identities[0], identities[1]);
+}
+
+struct TestSource<R>(R);
+
+impl<R: std::io::Read> TryRng for TestSource<R> {
+    type Error = std::io::Error;
+
+    fn try_next_u32(&mut self) -> std::io::Result<u32> {
+        let mut bytes = [0; 4];
+        self.try_fill_bytes(&mut bytes)?;
+        Ok(u32::from_le_bytes(bytes))
+    }
+
+    fn try_next_u64(&mut self) -> std::io::Result<u64> {
+        let mut bytes = [0; 8];
+        self.try_fill_bytes(&mut bytes)?;
+        Ok(u64::from_le_bytes(bytes))
+    }
+
+    fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> std::io::Result<()> {
+        self.0.read_exact(bytes)
+    }
+}
+
+#[test]
+fn counter_separates_repeated_random_values() {
+    let source = AliasGenerator::with_rng(TestSource(std::io::repeat(0)));
+    assert_ne!(source.alias("owner"), source.clone().alias("owner"));
+}
+
+#[test]
+#[should_panic(expected = "cannot generate alias randomness")]
+fn source_failure_stops_allocation() {
+    let source = AliasGenerator::with_rng(TestSource(std::io::empty()));
+    let _ = source.alias("owner");
+}
+
+#[cfg(feature = "get_random_rng")]
+#[test]
+fn default_cache_needs_no_type_annotation() {
+    let cache = CachedAlias::default();
+    assert!(cache.alias("owner").starts_with("owner-"));
 }

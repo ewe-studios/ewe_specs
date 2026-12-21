@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs_macros-v0.4.2...ewe_specs_macros-v0.5.0) - 2026-12-21
+
+### Added
+
+- Support `#[smol_potat::test]` on asynchronous scenarios.
+- Move the runtime attribute to the generated test. Check that each asynchronous scenario has one runtime marker.
+
 ## [0.4.2](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs_macros-v0.4.1...ewe_specs_macros-v0.4.2) - 2026-12-10
 
 ### Other

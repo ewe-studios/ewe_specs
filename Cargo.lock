@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "ewe_specs"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "ewe_specs_macros",
  "getrandom",
@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "ewe_specs_macros"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "proc-macro2",
  "quote",

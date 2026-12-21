@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/ewe-studios/ewe_specs/compare/ewe_specs-v0.4.2...ewe_specs-v0.5.0) - 2026-12-21
+
 ### Added
 
+- Run asynchronous scenarios with Smol through `#[smol_potat::test]`.
 - Supply a seeded random source through `AliasGenerator::with_rng` for repeatable tests.
 - Initialize static alias generators with a constant constructor. Clones share the sequence.
 - Use `CachedAlias::with_generator` to keep one identity per role.

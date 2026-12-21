@@ -45,11 +45,17 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all --check
 
-      - name: Run clippy
+      - name: Check the default configuration
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Check all features
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-      - name: Run the tests
-        run: cargo test --workspace --all-features
+      - name: Test with a caller-supplied generator
+        run: cargo test --workspace
+
+      - name: Test with system randomness
+        run: cargo test --workspace --features get_random_rng
 
   test:
     name: Test (${{ matrix.os }})
@@ -68,5 +74,8 @@ jobs:
       - name: Cache the build
         uses: Swatinem/rust-cache@v2.9.3
 
-      - name: Run the tests
-        run: cargo test --workspace --all-features
+      - name: Test with a caller-supplied generator
+        run: cargo test --workspace
+
+      - name: Test with system randomness
+        run: cargo test --workspace --features get_random_rng

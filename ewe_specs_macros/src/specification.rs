@@ -15,6 +15,7 @@ use syn::{
 const RUNTIME_TEST_ATTRIBUTES: &[&str] = &[
     "tokio::test",
     "valtron::test",
+    "smol_potat::test",
     "async_std::test",
     "actix_rt::test",
     "actix_web::test",
@@ -556,3 +557,7 @@ fn self_type_ident(impl_block: &ItemImpl) -> Result<syn::Ident> {
         )),
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/runtime_attributes/mod.rs"]
+mod runtime_attributes;

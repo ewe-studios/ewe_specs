@@ -82,17 +82,19 @@
 //!
 //! # Test values
 //!
-//! [`Alias`] gives each test case its own values. Create one alias for each
-//! role in the scenario DSL. The alias gives a unique name, an email address,
+//! Use [`CachedAlias::identity`] to get one [`Alias`] per role and scenario.
+//! The alias gives a stable name, an email address,
 //! the correct secret, and an incorrect secret. Use [`CachedAlias`] to reuse
 //! the same alias for the same role name. Do not share writable data
-//! between tests. Do not clean up after a test; use a fresh alias.
+//! between tests. Use [`AliasGenerator`] to supply a seeded source for replay.
 //!
 //! # Async scenarios
 //!
 //! A scenario can be `async`. It then needs a runtime test attribute from the
-//! macro's supported list, such as `#[tokio::test]` or `#[valtron::test]`. The
-//! macro moves the attribute to the generated test and does not add `#[test]`.
+//! macro's supported list, such as `#[valtron::test]` or `#[smol_potat::test]`.
+//! Add the runtime test attribute crate to your development dependencies.
+//! For Smol, run `cargo add --dev smol-potat@1.1.2`.
+//! The macro moves the attribute to the generated test and does not add `#[test]`.
 //! The runtime of the attribute runs the test. When any scenario is `async`,
 //! `run` is `async` too.
 //!
@@ -110,7 +112,7 @@ use std::task::{Context, Poll};
 
 mod alias;
 
-pub use alias::{Alias, CachedAlias};
+pub use alias::{Alias, AliasGenerator, CachedAlias};
 pub use ewe_specs_macros::{scenario, specification};
 
 /// A test fixture that owns a protocol driver.
@@ -229,5 +231,7 @@ impl<Fut: Future> Future for CatchUnwind<Fut> {
 
 /// The imports that a specification needs.
 pub mod prelude {
-    pub use crate::{Alias, AsyncFixture, CachedAlias, Fixture, scenario, specification};
+    pub use crate::{
+        Alias, AliasGenerator, AsyncFixture, CachedAlias, Fixture, scenario, specification,
+    };
 }

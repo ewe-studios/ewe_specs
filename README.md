@@ -85,6 +85,9 @@ tests/
 
 ### Migrate from version 0.4.2
 
+Replace `Alias::new("owner")` with `aliases.identity("owner")`. Only a cache can create an identity.
+The public `Alias` type lets callers keep, clone and use the identity.
+Use `aliases.alias("owner")` when you only need the name string.
 The default configuration now requires an explicit random number generator.
 Use [a caller-supplied source](#choose-an-alias-generator) to avoid the optional `getrandom` dependency.
 
@@ -104,17 +107,25 @@ use foundation_compact::rng::SysRng;
 
 let generator = AliasGenerator::with_rng(SysRng);
 let aliases = CachedAlias::with_generator(generator);
-let owner = aliases.email("owner", "example.test");
+let owner = aliases.identity("owner");
+assert_eq!(owner.email("example.test"), aliases.email("owner", "example.test"));
 ```
 
-For replay, supply a seeded generator. This example uses `rand_chacha` 0.10.
+### Local generators
+
+The same constructor accepts a seed that the caller supplies at runtime.
+This example uses the seeded generator from `foundation_compact`.
 
 ```rust
-use ewe_specs::AliasGenerator;
-use rand_chacha::{ChaCha8Rng, rand_core::SeedableRng};
+use ewe_specs::{AliasGenerator, CachedAlias};
+use foundation_compact::rng::{SmallRng, SeedableRng};
 
-let replay = || AliasGenerator::with_rng(ChaCha8Rng::seed_from_u64(42));
-assert_eq!(replay().alias("owner"), replay().alias("owner"));
+fn local_cache(seed: u64) -> CachedAlias<SmallRng> {
+    let generator = AliasGenerator::with_rng(SmallRng::seed_from_u64(seed));
+    CachedAlias::with_generator(generator)
+}
+
+assert_eq!(local_cache(42).identity("owner"), local_cache(42).identity("owner"));
 ```
 
 Replay requires the same generator algorithm, seed and call order.
@@ -123,13 +134,13 @@ Use independent generators for concurrent tests when the allocation order matter
 
 ### Enable system randomness
 
-To keep `Alias::new`, `CachedAlias::new` or `CachedAlias::default`, add `features = ["get_random_rng"]` to the updated dependency.
-This feature also enables `AliasGenerator::new` and its default constructor.
+Add `features = ["get_random_rng"]` to enable `AliasGenerator::new` and its default constructor.
+In every configuration, replace `CachedAlias::new()` and `CachedAlias::default()` with `CachedAlias::with_generator(generator)`.
 The following example uses this feature.
 
 `Alias` gives each test case its own values. Create one alias for each role in the DSL.
 The alias gives a name, an email address, the correct secret, and an incorrect secret.
-Each call to `Alias::new` uses 128 fresh random bits with the optional `get_random_rng` feature.
+With `get_random_rng`, each new role uses 128 fresh random bits from the system.
 Independent processes can still produce the same suffix, although this outcome is very unlikely.
 Keep role names short enough for the email address. The suffix uses at most 50 characters.
 Use the derived secrets only as test data.
@@ -137,7 +148,7 @@ Use the derived secrets only as test data.
 The DSL makes the alias once. The scenario names the role. The DSL maps the role to the value.
 
 ```rust
-use ewe_specs::Alias;
+use ewe_specs::{AliasGenerator, CachedAlias};
 
 pub trait SignUp {
     fn register(&mut self, address: String, secret: String);
@@ -145,33 +156,28 @@ pub trait SignUp {
 
 pub struct SignUpDsl<'a, D> {
     protocol_driver: &'a mut D,
-    alias: Alias,
-    correct_secret: String,
-    incorrect_secret: String,
+    aliases: CachedAlias,
 }
 
 impl<'a, D: SignUp> SignUpDsl<'a, D> {
     pub fn new(protocol_driver: &'a mut D) -> Self {
-        let alias = Alias::new("person");
         Self {
             protocol_driver,
-            correct_secret: alias.secret(),
-            incorrect_secret: alias.wrong_secret(),
-            alias,
+            aliases: CachedAlias::with_generator(AliasGenerator::new()),
         }
     }
 
     pub fn given_i_register(&mut self) {
         self.protocol_driver.register(
-            self.alias.email("example.test"),
-            self.correct_secret.clone(),
+            self.aliases.email("person", "example.test"),
+            self.aliases.secret("person"),
         );
     }
 
     pub fn when_i_register_with_an_incorrect_secret(&mut self) {
         self.protocol_driver.register(
-            self.alias.email("second.example.test"),
-            self.incorrect_secret.clone(),
+            self.aliases.email("person", "second.example.test"),
+            self.aliases.wrong_secret("person"),
         );
     }
 }
@@ -181,16 +187,16 @@ Use a fresh alias for each role. Clean up any external resources that the test o
 
 ### Cached alias
 
-This example uses `get_random_rng`. With a supplied generator, call `CachedAlias::with_generator(generator)` instead.
+This example supplies a system generator through `get_random_rng`.
 
 `CachedAlias` returns the same value for the same role name. Use one cache for each test case.
 The first call creates the alias. Later calls reuse it. Clone the cache to use it in several places.
 Clones share the same map.
 
 ```rust
-use ewe_specs::CachedAlias;
+use ewe_specs::{AliasGenerator, CachedAlias};
 
-let aliases = CachedAlias::new();
+let aliases = CachedAlias::with_generator(AliasGenerator::new());
 let other = aliases.clone();
 let owner = aliases.alias("owner");
 let address = aliases.email("owner", "example.test");
@@ -203,7 +209,23 @@ assert_eq!(secret, other.secret("owner"));
 assert_ne!(owner, aliases.alias("other"));
 ```
 
-Do not share a cache between test cases. A shared cache gives the same data to two tests.
+### Static generators
+
+Use a static generator when its source supports constant initialization.
+The first clone or allocation initializes the shared sequence. Each scenario creates its own cache.
+
+```rust
+use ewe_specs::{AliasGenerator, CachedAlias};
+use foundation_compact::rng::SysRng;
+
+static GENERATOR: AliasGenerator<SysRng> = AliasGenerator::with_rng(SysRng);
+
+let aliases = CachedAlias::with_generator(GENERATOR.clone());
+let owner = aliases.identity("owner");
+```
+
+With `get_random_rng`, you can also declare `static GENERATOR: AliasGenerator = AliasGenerator::new();`.
+A `const` binding can create a separate value at each use. Use `static` for shared state.
 
 ## Plain protocol driver
 

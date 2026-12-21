@@ -3,7 +3,7 @@
 use rand_core::TryRng;
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[cfg(feature = "get_random_rng")]
 use getrandom::SysRng;
@@ -14,15 +14,16 @@ type DefaultSource = ();
 
 /// A stable identity for a test role.
 ///
-/// Create one alias for each role in the scenario DSL. The alias gives a name,
+/// Request each identity through [`CachedAlias::identity`]. The alias gives a name,
 /// an email address, the correct secret, and an incorrect secret.
 ///
 /// ```
-/// use ewe_specs::AliasGenerator;
+/// use ewe_specs::{AliasGenerator, CachedAlias};
 /// use rand_chacha::{ChaCha8Rng, rand_core::SeedableRng};
 ///
 /// let source = AliasGenerator::with_rng(ChaCha8Rng::seed_from_u64(42));
-/// let alias = source.alias("owner");
+/// let aliases = CachedAlias::with_generator(source);
+/// let alias = aliases.identity("owner");
 /// let address = alias.email("example.test");
 /// let secret = alias.secret();
 /// let wrong_secret = alias.wrong_secret();
@@ -35,18 +36,22 @@ type DefaultSource = ();
 /// System randomness makes collisions across processes very unlikely.
 /// Repeated seeds can intentionally produce the same identities.
 /// Use [`AliasGenerator`] for replay and [`CachedAlias`] to reuse a role.
+///
+/// Callers cannot create an identity outside the cache.
+///
+/// ```compile_fail,E0624
+/// let owner = ewe_specs::Alias::new("owner", 42, 0);
+/// ```
+///
+/// ```compile_fail,E0603
+/// let owner = ewe_specs::Alias("owner".to_owned());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alias(String);
 
 impl Alias {
-    /// Creates an alias with the role name `name` and a new suffix.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the operating system cannot provide random bytes.
-    #[cfg(feature = "get_random_rng")]
-    pub fn new(name: &str) -> Self {
-        AliasGenerator::new().alias(name)
+    fn new(role: &str, random: u128, count: u64) -> Self {
+        Self(format!("{role}-{random:032x}-{count:x}"))
     }
 
     /// Returns the stable base name for this alias.
@@ -88,16 +93,44 @@ struct Sequence<R> {
 ///
 /// let replay = || AliasGenerator::with_rng(ChaCha8Rng::seed_from_u64(42));
 /// let cache = CachedAlias::with_generator(replay());
-/// assert_eq!(cache.alias("owner"), replay().alias("owner").name());
+/// let other = CachedAlias::with_generator(replay());
+/// assert_eq!(cache.identity("owner"), other.identity("owner"));
+/// ```
+///
+/// Only the cache can ask a generator to allocate an identity.
+///
+/// ```compile_fail,E0624
+/// use ewe_specs::AliasGenerator;
+/// use rand_chacha::{ChaCha8Rng, rand_core::SeedableRng};
+///
+/// let generator = AliasGenerator::with_rng(ChaCha8Rng::seed_from_u64(42));
+/// let owner = generator.alias("owner");
 /// ```
 pub struct AliasGenerator<R = DefaultSource> {
-    sequence: Arc<Mutex<Sequence<R>>>,
+    initial: Mutex<Option<R>>,
+    sequence: OnceLock<Arc<Mutex<Sequence<R>>>>,
+}
+
+impl<R> AliasGenerator<R> {
+    // A static generator cannot allocate its shared sequence until first use.
+    fn sequence(&self) -> &Arc<Mutex<Sequence<R>>> {
+        self.sequence.get_or_init(|| {
+            let rng = self
+                .initial
+                .lock()
+                .expect("alias source lock poisoned")
+                .take()
+                .expect("an uninitialized generator has a source");
+            Arc::new(Mutex::new(Sequence { rng, next: 0 }))
+        })
+    }
 }
 
 impl<R> Clone for AliasGenerator<R> {
     fn clone(&self) -> Self {
         Self {
-            sequence: Arc::clone(&self.sequence),
+            initial: Mutex::new(None),
+            sequence: OnceLock::from(Arc::clone(self.sequence())),
         }
     }
 }
@@ -118,26 +151,26 @@ impl Default for AliasGenerator {
 #[cfg(feature = "get_random_rng")]
 impl AliasGenerator {
     /// Creates a generator that uses the operating system random source.
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self::with_rng(SysRng)
     }
 }
 
 impl<R: TryRng> AliasGenerator<R> {
     /// Starts an independent sequence with the supplied random number generator.
-    pub fn with_rng(rng: R) -> Self {
+    /// A static generator can supply separate caches when the source supports constant initialization.
+    pub const fn with_rng(rng: R) -> Self {
         Self {
-            sequence: Arc::new(Mutex::new(Sequence { rng, next: 0 })),
+            initial: Mutex::new(Some(rng)),
+            sequence: OnceLock::new(),
         }
     }
 
-    /// Allocates an identity even if this role already has an alias.
-    ///
-    /// # Panics
-    ///
-    /// Panics on a random source failure, counter exhaustion or a poisoned lock.
-    pub fn alias(&self, name: &str) -> Alias {
-        let mut sequence = self.sequence.lock().expect("alias generator lock poisoned");
+    fn alias(&self, name: &str) -> Alias {
+        let mut sequence = self
+            .sequence()
+            .lock()
+            .expect("alias generator lock poisoned");
         let count = sequence.next;
         sequence.next = count.checked_add(1).expect("alias counter exhausted");
         let mut bytes = [0; 16];
@@ -145,8 +178,7 @@ impl<R: TryRng> AliasGenerator<R> {
             .rng
             .try_fill_bytes(&mut bytes)
             .expect("cannot generate alias randomness");
-        let random = u128::from_be_bytes(bytes);
-        Alias(format!("{name}-{random:032x}-{count:x}"))
+        Alias::new(name, u128::from_be_bytes(bytes), count)
     }
 }
 
@@ -171,6 +203,15 @@ impl<R: TryRng> AliasGenerator<R> {
 ///
 /// Use one cache for each test case. Do not share a cache between test cases.
 /// A shared cache gives the same data to two tests.
+/// Every cache requires an explicit generator, including with `get_random_rng`.
+///
+/// ```compile_fail,E0599
+/// let cache = ewe_specs::CachedAlias::new();
+/// ```
+///
+/// ```compile_fail,E0599
+/// let cache = ewe_specs::CachedAlias::default();
+/// ```
 #[derive(Debug)]
 pub struct CachedAlias<R = DefaultSource> {
     generator: AliasGenerator<R>,
@@ -183,21 +224,6 @@ impl<R> Clone for CachedAlias<R> {
             generator: self.generator.clone(),
             aliases: Arc::clone(&self.aliases),
         }
-    }
-}
-
-#[cfg(feature = "get_random_rng")]
-impl Default for CachedAlias {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[cfg(feature = "get_random_rng")]
-impl CachedAlias {
-    /// Creates an empty cache.
-    pub fn new() -> Self {
-        Self::with_generator(AliasGenerator::new())
     }
 }
 
@@ -218,25 +244,30 @@ impl<R: TryRng> CachedAlias<R> {
     ///
     /// Panics on a poisoned lock or a failure to generate a new identity.
     pub fn alias(&self, name: &str) -> String {
-        self.cached(name).name().to_owned()
+        self.identity(name).0
     }
 
     /// Returns an email address for `name` at `domain`.
     pub fn email(&self, name: &str, domain: &str) -> String {
-        self.cached(name).email(domain)
+        self.identity(name).email(domain)
     }
 
     /// Returns the correct secret for `name`.
     pub fn secret(&self, name: &str) -> String {
-        self.cached(name).secret()
+        self.identity(name).secret()
     }
 
     /// Returns an incorrect secret for `name`.
     pub fn wrong_secret(&self, name: &str) -> String {
-        self.cached(name).wrong_secret()
+        self.identity(name).wrong_secret()
     }
 
-    fn cached(&self, name: &str) -> Alias {
+    /// Returns a clone of the identity for this role. Only the first lookup allocates it.
+    ///
+    /// # Panics
+    ///
+    /// Panics on a random source failure, counter exhaustion or a poisoned lock.
+    pub fn identity(&self, name: &str) -> Alias {
         let mut aliases = self
             .aliases
             .lock()

@@ -82,8 +82,8 @@
 //!
 //! # Test values
 //!
-//! [`Alias`] gives each test case its own values. Create one alias for each
-//! role in the scenario DSL. The alias gives a stable name, an email address,
+//! Use [`CachedAlias::identity`] to get one [`Alias`] per role and scenario.
+//! The alias gives a stable name, an email address,
 //! the correct secret, and an incorrect secret. Use [`CachedAlias`] to reuse
 //! the same alias for the same role name. Do not share writable data
 //! between tests. Use [`AliasGenerator`] to supply a seeded source for replay.
